@@ -1,8 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
-import { products, tone, type Product, type Size, type Variant } from "./products";
+import { products, tone, type Photo, type Product, type Size, type Variant } from "./products";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+export const configured = Boolean(url && key);
 export const supabase = url && key && typeof window !== "undefined"
   ? createClient(url, key, { auth: { detectSessionInUrl: false } })
   : null;
@@ -17,7 +18,8 @@ type Garment = {
   precio?: number | null;
   revision?: number;
   original?: string | null;
-  variantes?: { id: string; hex: string; foto: string | null }[] | null;
+  eliminada?: boolean;
+  variantes?: { id: string; hex: string; foto: string | null; extras?: (string | null)[] }[] | null;
 };
 
 const photoPath = (id: string, index: number) => id + "/" + index + ".webp";
@@ -37,21 +39,31 @@ function toProduct(row: Garment): Product {
       const local = base?.variants.find(variant => variant.id === id);
       const path = saved?.foto ?? (local ? undefined : photoPath(row.id, index));
       return {
-        id, color, path, hex: saved?.hex,
+        id, color, hex: saved?.hex,
         model: local?.color === color ? local.model : undefined,
-        photo: path ? bucket!.getPublicUrl(path).data.publicUrl : undefined,
+        gallery: [path ?? null, ...saved?.extras ?? []].map(key => ({
+          path: key,
+          src: key ? bucket!.getPublicUrl(key).data.publicUrl : "/prendas/" + id + ".webp",
+        })),
       };
     }),
   };
 }
 
-export async function loadProducts() {
-  if (!supabase) return [];
+export async function loadProducts(local: Product[]) {
+  if (!supabase) return local;
   const { data, error } = await supabase.from("kumo_prendas")
     .select("*").order("creado_en", { ascending: false })
     .returns<Garment[]>();
   if (error) throw error;
-  return data.map(toProduct);
+  const originals = new Map(local.map(p => [p.id, p]));
+  const added: Product[] = [];
+  for (const row of data) {
+    if (row.eliminada && row.original) originals.delete(row.original);
+    else if (row.original) originals.set(row.original, toProduct(row));
+    else added.push(toProduct(row));
+  }
+  return [...added, ...originals.values()];
 }
 
 async function productImage(file: File) {
@@ -72,31 +84,50 @@ async function productImage(file: File) {
   }, "image/webp", 0.9));
 }
 
+export type DraftVariant = Pick<Variant, "id" | "color" | "hex"> & { photos: (Photo | File)[] };
 export type Draft = {
   nombre: string; categoria: Product["category"]; descripcion: string;
-  tallas: Size[]; precio: number | null; variants: Variant[];
+  tallas: Size[]; precio: number | null; variants: DraftVariant[];
 };
 
-export async function saveGarment(previous: Product | null, draft: Draft, photos: (File | null)[]) {
+// La política de Storage impide eliminar imágenes que siga usando cualquier prenda.
+async function cleanPhotos(paths: string[]) {
+  if (!bucket || !paths.length) return;
+  try {
+    const { error } = await bucket.remove(paths);
+    if (error) console.warn("No se pudieron retirar algunas imágenes de Storage.");
+  } catch {
+    console.warn("No se pudo conectar con Storage para retirar imágenes.");
+  }
+}
+
+const pathsOf = (p: Product) => p.variants.flatMap(v =>
+  v.gallery?.flatMap(photo => photo.path ? [photo.path] : []) ?? []);
+
+export async function saveGarment(previous: Product | null, draft: Draft) {
   if (!supabase || !bucket) throw new Error("Sin conexión");
   const id = previous?.rowId ?? crypto.randomUUID();
   const folder = previous?.rowId ? crypto.randomUUID() : id;
   const { variants, ...fields } = draft;
-  const changes = {
-    ...fields, colores: variants.map(v => v.color),
-    variantes: variants.map((v, index) => ({
-      id: v.id, hex: tone(v), foto: photos[index] ? photoPath(folder, index) : v.path ?? null,
-    })),
-  };
   const uploaded: string[] = [];
   try {
-    for (const [index, file] of photos.entries()) {
-      if (!file) continue;
-      const path = photoPath(folder, index);
-      const { error } = await bucket.upload(path, await productImage(file), { contentType: "image/webp" });
-      if (error) throw error;
-      uploaded.push(path);
+    const variantes = [];
+    for (const variant of variants) {
+      const paths = [];
+      for (const photo of variant.photos) {
+        if (!(photo instanceof File)) {
+          paths.push(photo.path);
+          continue;
+        }
+        const path = photoPath(folder, uploaded.length);
+        const { error } = await bucket.upload(path, await productImage(photo), { contentType: "image/webp" });
+        if (error) throw error;
+        uploaded.push(path);
+        paths.push(path);
+      }
+      variantes.push({ id: variant.id, hex: tone(variant), foto: paths[0], extras: paths.slice(1) });
     }
+    const changes = { ...fields, colores: variants.map(v => v.color), variantes };
     const table = supabase.from("kumo_prendas");
     const revision = previous?.revision ?? 1;
     const write = previous?.rowId
@@ -105,10 +136,34 @@ export async function saveGarment(previous: Product | null, draft: Draft, photos
     const { data, error } = await write.select().maybeSingle<Garment>();
     if (error) throw error;
     if (!data) throw new Error("conflict");
-    return toProduct(data);
+    const saved = toProduct(data);
+    if (previous) {
+      const retained = new Set(pathsOf(saved));
+      await cleanPhotos(pathsOf(previous).filter(path => !retained.has(path)));
+    }
+    return saved;
   } catch (error) {
-    // Las políticas impiden borrar fotos si el servidor ya confirmó la publicación.
-    if (uploaded.length) await bucket.remove(uploaded);
+    await cleanPhotos(uploaded);
     throw error;
   }
+}
+
+export async function deleteGarment(item: Product) {
+  if (!supabase) throw new Error("Sin conexión");
+  const table = supabase.from("kumo_prendas");
+  const base = products.find(p => p.id === item.id);
+  const revision = item.revision ?? 1;
+  // Una original se sustituye por una marca sin datos ni fotos del administrador.
+  const marker = base && {
+    eliminada: true, nombre: base.name, categoria: base.category, descripcion: base.detail,
+    precio: null, tallas: base.sizes ?? [], colores: base.variants.map(v => v.color), variantes: null,
+  };
+  const write = marker && !item.rowId
+    ? table.insert({ ...marker, original: item.id, id: crypto.randomUUID() })
+    : (marker ? table.update({ ...marker, revision: revision + 1 }) : table.delete())
+        .eq("id", item.rowId ?? item.id).eq("revision", revision);
+  const { data, error } = await write.select("id").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("conflict");
+  await cleanPhotos(pathsOf(item));
 }

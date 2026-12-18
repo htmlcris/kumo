@@ -82,7 +82,8 @@ sup { display: inline-block; font-size: .32em; font-stretch: 100%; line-height: 
 .search input::placeholder { color: #666 }
 .search input::-webkit-search-cancel-button { display: none }
 .search .icon { margin-right: -10px }
-.remove-filter { font-size: 14px; margin-bottom: 18px; padding-inline: 16px; background: #eee }
+.active-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px }
+.remove-filter { max-width: 100%; overflow-wrap: anywhere; font-size: 14px; padding-inline: 16px; background: #eee }
 .products { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 38px clamp(14px, 1.35vw, 32px); list-style: none }
 .products li { position: relative; min-width: 0; align-self: start }
 .product { width: 100%; text-align: left; display: block }
@@ -146,6 +147,7 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
 .choice span, .color-preview span, .swatches span { border: 1px solid rgb(0 0 0 / .13); border-radius: 50% }
 .color-preview { display: flex; gap: 5px; align-items: center; height: 1.4em }
 .color-preview span { width: 13px; height: 13px }
+.color-preview small { font-weight: 600; font-size: 12px }
 .choice svg { margin-left: auto }
 .btn { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; min-height: 52px; margin-top: 26px; background: black; color: white; text-transform: uppercase; font-weight: 600; font-size: 14px; letter-spacing: .03em; padding: 12px 18px }
 .btn svg { width: 20px; height: 20px }
@@ -154,6 +156,11 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
 .detail { width: 100%; object-fit: contain; height: min(50dvh,480px); background: #e8e8e8; margin-bottom: 24px }
 .detail:not(.variant-photo), .cart-line .mono { filter: grayscale(1) }
 .variant-photo { height: clamp(242px, calc(100dvh - 410px), 460px); background: #e5e5e5; margin-bottom: 18px }
+.gallery-strip { display: flex; gap: 8px; margin: -12px -4px 12px; padding: 5px 4px; overflow-x: auto }
+.gallery-strip button { flex: 0 0 48px; overflow: hidden }
+.gallery-strip button[aria-pressed=true] { outline: 2px solid; outline-offset: 2px }
+.gallery-strip img { transition: transform 180ms var(--ease) }
+.options { min-width: 0 }
 .options legend { font-size: 15px; padding: 0; margin-bottom: 8px }
 .options legend span { font-weight: 420; color: var(--p-muted); margin-left: 8px }
 .options + .options { margin-top: 16px }
@@ -208,6 +215,7 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
 .sign-out { min-height: 44px; margin-top: 18px }
 .retry { text-decoration: underline; min-height: 44px }
 .load-error { margin-bottom: 16px }
+.loading-products { min-height: calc(100svh - var(--bar) - 100px); color: var(--p-muted) }
 .inventory .btn { margin-top: 0 }
 .save-notice { margin-top: 14px }
 .inventory-search { border-bottom: 1px solid #aaa; margin: 18px 0 26px }
@@ -226,19 +234,41 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
 .inventory-back { margin: -12px 0 -10px }
 .custom-color { font-size: 14px }
 .swatches input:disabled + span { opacity: .4 }
-.variant-editor { border-top: 1px solid var(--line); padding-top: 16px }
+.variant-editor { min-width: 0; border-top: 1px solid var(--line); padding-top: 16px }
 .variant-line { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; gap: 10px; align-items: center }
 .tone { width: 44px; height: 44px; border: 1px solid #bbb; padding: 3px; cursor: pointer }
 .tone::-webkit-color-swatch-wrapper { padding: 0 }
 .tone::-webkit-color-swatch { border: 0 }
 .photo-picker {
-  position: relative; display: flex; gap: 16px; align-items: center; cursor: pointer;
-  margin-top: 12px; padding: 10px 14px; border: 1px dashed #aaa; min-height: 80px; font-weight: 550;
+  position: relative; display: flex; gap: 10px; align-items: center; cursor: pointer;
+  margin-top: 12px; padding: 10px 14px; border: 1px dashed #aaa; min-height: 48px; font-weight: 550; font-size: 14px;
 }
 .photo-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
-.photo-picker img { object-fit: contain }
-.photo-picker svg { width: 49px }
+.photo-picker small { margin-left: auto; font-size: 13px; color: var(--p-muted) }
+.photo-picker svg { width: 19px }
 .photo-picker:has(input:focus-visible) { outline: 2px solid black; outline-offset: 3px }
+.variant-editor [role=alert] { margin-top: 10px }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin-top: 14px }
+.photo-tile { position: relative }
+.make-cover { display: block; width: 100%; background: #eee }
+.make-cover img { width: 100%; height: auto; aspect-ratio: 757/897; object-fit: contain }
+.make-cover span {
+  display: flex; justify-content: center; align-items: center; gap: 4px;
+  font-size: 12px; font-weight: 560; min-height: 30px;
+}
+.make-cover[aria-pressed=true] span { background: black; color: white }
+.make-cover svg { width: 14px; height: 14px }
+.remove-photo { position: absolute; top: 0; right: 0; justify-items: end; align-items: start; padding: 5px }
+.remove-photo svg { background: white; padding: 4px; width: 26px; height: 26px; border-radius: 50% }
+.delete-garment { display: flex; gap: 8px; justify-content: center; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550 }
+.delete-garment svg { width: 18px }
+.delete-confirm { margin: auto; width: min(390px, 100% - 32px); height: fit-content; max-height: 90dvh; padding: 24px }
+.delete-confirm[open] { animation: fade 160ms ease-out }
+.delete-confirm h3 { font-size: 21px; letter-spacing: -.03em; margin: 0 0 10px }
+.delete-confirm p { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere }
+.delete-confirm > div { display: grid; gap: 10px; grid-template-columns: 1fr 1.2fr; margin-top: 24px }
+.delete-confirm button { border: 1px solid var(--line); font-size: 14px }
+.delete-confirm .btn { margin: 0; border: none; padding-inline: 6px }
 .product-text strong { overflow-wrap: anywhere }
 .panel-title h2, .panel > p, .cart-line strong { overflow-wrap: anywhere }
 .panel-title h2 { min-width: 0 }
@@ -295,8 +325,12 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
   .product:hover .product-image img { transform: scale(1.03) }
   .product:hover { transform: translateY(-2px) }
   .tools > :hover, footer a:hover { color: #555 }
+  .remove-filter:hover { background: #ddd }
   .choice:hover { background: #f7f7f7 }
   .photo-picker:hover, .inventory-row:hover { border-color: black; background: #fafafa }
+  .make-cover:hover, .delete-confirm button:not(.btn):hover { background: #ddd }
+  .delete-garment:hover { text-decoration: underline }
+  .gallery-strip button:hover img { transform: scale(1.03) }
   .custom-color:not(:disabled):hover, .inventory-back:hover { text-decoration: underline }
   .sign-out:hover { text-decoration: underline }
   .swatches label:hover input:not(:checked) + span { transform: scale(1.08) }
@@ -362,11 +396,14 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
   nav button { font-size: clamp(10px, 2.9vw, 12px); letter-spacing: 0 }
 }
 @media (max-width: 370px) {
+  .color-preview { gap: 3px }
+  .color-preview span { width: 11px; height: 11px }
   :root { --gutter: 12px }
   .toolbar h1 { font-size: 25px }
   .product-text strong { font-size: 11px }
 }
 @media (prefers-reduced-motion: reduce) {
+  .gallery-strip button:hover img { transform: none }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
   .entrance { display: none }
   .product:hover, .product:hover img, .product:hover svg, .icon:hover svg, button:active, a:active, .swatches label:hover input:not(:checked) + span { transform: none }

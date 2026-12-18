@@ -2,26 +2,54 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Check, ImagePlus, Pencil, Plus, Search, X } from "lucide-react";
-import { categories, colors, price, swatches, tone, type Product, type Size, type Variant } from "./products";
-import { saveGarment } from "./supabase";
+import { ArrowLeft, Check, ImagePlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { categories, colors, galleryOf, maxColors, maxPhotos, price, swatches, thumbnail, tone, type Photo, type Product, type Size, type Variant } from "./products";
+import { deleteGarment, saveGarment, type DraftVariant } from "./supabase";
 
 type Props = {
   products: Product[];
   verify: () => Promise<boolean>;
+  deleted: (id: string) => void;
   published: (product: Product) => void;
 };
 
 const normalize = (value: string) => value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const thumbnail = (v: Variant) => v.photo ?? "/prendas/" + v.id + "-360.webp";
+const isConflict = (err: unknown) => (err instanceof Error && err.message === "conflict") ||
+  (!!err && typeof err === "object" && "code" in err && err.code === "23505");
+const draftVariant = (v: Variant): DraftVariant => ({
+  id: v.id, color: v.color, hex: tone(v), photos: galleryOf(v),
+});
 
-function ColorPhoto({ variant, existing, change, remove }: {
-  variant: Variant; existing?: Variant; change: (next: Variant) => void; remove: () => void;
-}) {
+function Preview({ photo }: { photo: Photo | File }) {
   const [preview, setPreview] = useState("");
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
-  const src = preview || (existing && thumbnail(existing));
+  useEffect(() => {
+    if (!(photo instanceof File)) return;
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+  const src = photo instanceof File ? preview : photo.src;
+  return src ? <Image unoptimized src={src} width={100} height={118} alt="" /> : null;
+}
+
+function ColorPhotos({ variant, change, remove }: {
+  variant: DraftVariant; change: (next: DraftVariant) => void; remove: () => void;
+}) {
+  const [error, setError] = useState("");
+  const { photos } = variant;
   const label = variant.color || "personalizado";
+  function update(next: DraftVariant["photos"]) {
+    setError("");
+    change({ ...variant, photos: next });
+  }
+  function append(files: File[]) {
+    if (!files.length) return;
+    if (photos.length + files.length > maxPhotos)
+      return setError(`Elige menos archivos. Cada color admite hasta ${maxPhotos} fotos.`);
+    if (files.some(file => !["image/png","image/jpeg","image/webp"].includes(file.type) || !file.size || file.size > 10485760))
+      return setError("Elige imágenes JPG, PNG o WebP de hasta 10 MB cada una.");
+    update([...photos, ...files]);
+  }
   return (
     <div className="variant-editor">
       <div className="variant-line">
@@ -31,42 +59,58 @@ function ColorPhoto({ variant, existing, change, remove }: {
           placeholder="Nombre del color" onChange={e => change({ ...variant, color: e.target.value })} />
         <button type="button" className="icon" aria-label={"Quitar color " + label} onClick={remove}><X /></button>
       </div>
-      <label className="photo-picker">
-        {src ? <Image unoptimized src={src} width={49} height={58} alt="" /> : <ImagePlus />}
-        <span>{src ? "Cambiar foto" : "Subir foto"}</span>
-        <input name={"foto-" + variant.id} type="file" accept="image/png,image/jpeg,image/webp" required={!existing}
-          aria-label={"Foto " + label} onChange={event => {
-            const input = event.currentTarget;
-            const file = input.files?.[0];
-            const valid = file && ["image/png","image/jpeg","image/webp"].includes(file.type) && file.size <= 10485760;
-            input.setCustomValidity(file && !valid ? "Elige una imagen JPG, PNG o WebP de hasta 10 MB." : "");
-            input.reportValidity();
-            setPreview(valid ? URL.createObjectURL(file) : "");
+      {photos.length > 0 && <div className="photo-grid">
+        {photos.map((photo, i) => {
+          const others = photos.filter((_, index) => index !== i);
+          const name = `foto ${i + 1} de ${label}`;
+          return (
+            <div className="photo-tile" key={photo instanceof File ? photo.name + i : photo.src}>
+              <button type="button" className="make-cover" aria-pressed={i === 0}
+                aria-label={(i === 0 ? "Portada, " : "Usar como portada la ") + name}
+                onClick={() => { if (i) update([photo, ...others]); }}>
+                <Preview photo={photo} />
+                <span>{i === 0 ? <><Check /> Portada</> : "Usar portada"}</span>
+              </button>
+              <button type="button" className="icon remove-photo" aria-label={"Quitar " + name}
+                onClick={() => update(others)}><X /></button>
+            </div>
+          );
+        })}
+      </div>}
+      {photos.length < maxPhotos && <label className="photo-picker">
+        <ImagePlus /><span>Añadir fotos</span><small>{photos.length} / {maxPhotos}</small>
+        <input type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label={"Foto " + label}
+          onChange={event => {
+            append(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = "";
           }} />
-      </label>
+      </label>}
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }
 
-function Editor({ item, verify, published, back }: Pick<Props, "verify" | "published"> & {
+function Editor({ item, verify, published, deleted, back }: Omit<Props, "products"> & {
   item: Product | null; back: () => void;
 }) {
-  const [selected, setSelected] = useState<Variant[]>(() => item?.variants.map(v => ({ ...v, hex: tone(v) })) ?? []);
-  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<DraftVariant[]>(() => item?.variants.map(draftVariant) ?? []);
+  const [operation, setOperation] = useState<"save" | "delete" | null>(null);
+  const busy = operation !== null;
+  const confirmation = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
   function add(color = "") {
     const initial = item?.variants.find(v => v.color === color && !selected.some(s => s.id === v.id));
-    const next = initial ? { ...initial, hex: tone(initial) }
-      : { id: crypto.randomUUID(), color, hex: swatches[color] ?? "#555555" };
+    const next = initial ? draftVariant(initial)
+      : { id: crypto.randomUUID(), color, hex: swatches[color] ?? "#555555", photos: [] };
     setSelected([...selected, next]);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || confirmation.current?.open) return;
     const form = new FormData(event.currentTarget);
     const nombre = String(form.get("nombre")).trim();
     const descripcion = String(form.get("descripcion")).trim();
@@ -81,28 +125,39 @@ function Editor({ item, verify, published, back }: Pick<Props, "verify" | "publi
     const variants = selected.map(v => ({ ...v, color: v.color.trim() }));
     if (variants.some(v => !v.color) || new Set(variants.map(v => normalize(v.color))).size !== variants.length)
       return setError("Cada color debe tener un nombre distinto.");
-    const photos = variants.map(v => {
-      const file = form.get("foto-" + v.id);
-      return file instanceof File && file.size > 0 ? file : null;
-    });
-    if (variants.some((v, i) => !photos[i] && !item?.variants.some(old => old.id === v.id)))
-      return setError("Sube una foto por cada color nuevo.");
+    const missing = variants.find(v => !v.photos.length);
+    if (missing) return setError("Añade al menos una foto para el color " + missing.color + ".");
     setError("");
-    setBusy(true);
+    setOperation("save");
     try {
       if (!await verify()) return setError("No se pudo verificar el permiso para publicar.");
       const saved = await saveGarment(item, {
         nombre, descripcion, tallas, precio, variants,
         categoria: form.get("categoria") as Product["category"],
-      }, photos);
+      });
       published(saved);
     } catch (err) {
-      const conflict = (err instanceof Error && err.message === "conflict") ||
-        (err && typeof err === "object" && "code" in err && err.code === "23505");
-      setError(conflict ? "La prenda ya cambió. Recarga el catálogo antes de volver a editar."
+      setError(isConflict(err) ? "La prenda ya cambió. Recarga el catálogo antes de volver a editar."
         : "No se pudo confirmar el guardado. Revisa las fotos y la conexión antes de reintentar.");
     } finally {
-      setBusy(false);
+      setOperation(null);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!item || busy) return;
+    setError("");
+    setOperation("delete");
+    try {
+      if (!await verify()) return setError("No se pudo verificar el permiso para eliminar.");
+      await deleteGarment(item);
+      deleted(item.id);
+    } catch (err) {
+      setError(isConflict(err) ? "La prenda ya cambió. Recarga el catálogo antes de eliminarla."
+        : "No se pudo confirmar la eliminación. Recarga el catálogo y revisa tu conexión.");
+    } finally {
+      confirmation.current?.close();
+      setOperation(null);
     }
   }
 
@@ -134,36 +189,50 @@ function Editor({ item, verify, published, back }: Pick<Props, "verify" | "publi
           </div>
         </fieldset>
         <fieldset className="options garment-colors">
-          <legend>Colores y fotos</legend>
+          <legend>Colores y fotos <span>{selected.length} / {maxColors}</span></legend>
           <div className="swatches">
             {colors.map(color => {
-              const active = selected.find(v => v.color === color && v.hex === swatches[color]);
+              const active = selected.find(v => normalize(v.color) === normalize(color));
               return (
                 <label key={color} title={color}>
-                  <input type="checkbox" aria-label={color} checked={!!active} disabled={!active && selected.length >= 6}
+                  <input type="checkbox" aria-label={color} checked={!!active} disabled={!active && selected.length >= maxColors}
                     onChange={() => active ? setSelected(selected.filter(v => v.id !== active.id)) : add(color)} />
-                  <span style={{ backgroundColor: swatches[color] }} />
+                  <span style={{ backgroundColor: active?.hex ?? swatches[color] }} />
                 </label>
               );
             })}
           </div>
-          <button type="button" className="custom-color" disabled={selected.length >= 6} onClick={() => add()}>
+          <button type="button" className="custom-color" disabled={selected.length >= maxColors} onClick={() => add()}>
             <Plus /> Otro color
           </button>
-          <p>Hasta seis colores. Sube una foto JPG, PNG o WebP de hasta 10 MB por color.</p>
+          <p>Elige hasta {maxColors} colores y añade de 1 a {maxPhotos} fotos por color. JPG, PNG o WebP de hasta 10 MB cada una.</p>
         </fieldset>
-        {selected.map(v => <ColorPhoto key={v.id} variant={v}
-          existing={item?.variants.find(old => old.id === v.id)}
+        {selected.map(v => <ColorPhotos key={v.id} variant={v}
           change={updated => setSelected(selected.map(s => s.id === v.id ? updated : s))}
           remove={() => setSelected(selected.filter(s => s.id !== v.id))} />)}
       </fieldset>
       {error && <p ref={errorRef} tabIndex={-1} role="alert">{error}</p>}
-      <button className="btn" disabled={busy}>{busy ? "Guardando…" : item ? "Guardar cambios" : "Publicar prenda"}</button>
+      <button className="btn" disabled={busy}>{operation === "save" ? "Guardando…" : item ? "Guardar cambios" : "Publicar prenda"}</button>
+      {item && <>
+        <button type="button" className="delete-garment" disabled={busy}
+          onClick={() => confirmation.current?.showModal()}><Trash2 /> Eliminar prenda</button>
+        <dialog className="delete-confirm" ref={confirmation} aria-labelledby="confirm-title"
+          aria-describedby="confirm-message" onCancel={event => { if (busy) event.preventDefault(); }}>
+          <h3 id="confirm-title">¿Eliminar esta prenda?</h3>
+          <p id="confirm-message">Se eliminará <strong>{item.name}</strong> del catálogo con todos sus colores y fotos. Esta acción no se puede deshacer.</p>
+          <div>
+            <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}>Cancelar</button>
+            <button type="button" className="btn" disabled={busy} onClick={confirmDelete}>
+              {operation === "delete" ? "Eliminando…" : "Sí, eliminar"}
+            </button>
+          </div>
+        </dialog>
+      </>}
     </form>
   );
 }
 
-export default function Admin({ products, verify, published }: Props) {
+export default function Admin({ products, verify, published, deleted }: Props) {
   const [editing, setEditing] = useState<Product | null | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
@@ -180,7 +249,12 @@ export default function Admin({ products, verify, published }: Props) {
   return (
     <div ref={root}>
       {editing !== undefined ? (
-        <Editor item={editing} verify={verify} back={() => setEditing(undefined)} published={product => {
+        <Editor item={editing} verify={verify} back={() => setEditing(undefined)} deleted={id => {
+          deleted(id);
+          setNotice("Prenda eliminada");
+          setQuery("");
+          setEditing(undefined);
+        }} published={product => {
           published(product);
           setNotice(editing ? "Cambios guardados" : "Prenda publicada");
           setQuery("");

@@ -5,13 +5,14 @@ import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ArrowDownUp, Check, ChevronDown, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { Account, useAccount } from "./account";
-import { loadProducts } from "./supabase";
+import { configured, loadProducts } from "./supabase";
 import { Brand, Entrance } from "./brand";
 import { Cart, useCart } from "./cart";
 import { instagram, tiktok } from "./contact";
-import { categories, price, tone, type Category, type Color, type Product, type Size, type Variant } from "./products";
+import { categories, galleryOf, price, tone, type Category, type Color, type Product, type Size, type Variant } from "./products";
 
 const Admin = dynamic(() => import("./admin"), { loading: () => <p role="status">Cargando panel…</p> });
+const emptyProducts: Product[] = [];
 const sortLabels = ["Ordenar por", "Nombre A–Z", "Nombre Z–A"];
 const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -43,6 +44,29 @@ function Panel({ title, close, children }: { title: string; close: () => void; c
 
 type Selection = { product: Product; variant: Variant };
 
+function Gallery({ variant, name, multiple }: { variant: Variant; name: string; multiple: boolean }) {
+  const [index, setIndex] = useState(0);
+  const photos = galleryOf(variant);
+  const label = name + ", " + variant.color;
+  const description = photos.length > 1 ? `${label}, foto ${index + 1} de ${photos.length}` : label;
+  return (
+    <>
+      <Image className={multiple || photos[index].path ? "detail variant-photo" : "detail"}
+        src={photos[index].src} width={757} height={897} alt={description} loading="eager" />
+      {photos.length > 1 && (
+        <div className="gallery-strip" role="group" aria-label={"Fotos de " + label}>
+          {photos.map(({ src }, i) => (
+            <button key={src} type="button" aria-pressed={index === i}
+              aria-label={`Ver foto ${i + 1} de ${photos.length}, ${variant.color}`} onClick={() => setIndex(i)}>
+              <Image src={src} width={48} height={57} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function ProductDetails({ selection, add }: { selection: Selection; add: (id: string, size?: Size) => void }) {
   const { product } = selection;
   const [variant, setVariant] = useState(selection.variant);
@@ -52,8 +76,7 @@ function ProductDetails({ selection, add }: { selection: Selection; add: (id: st
   const needsSize = !!product.sizes && !size;
   return (
     <>
-      <Image className={multiple || variant.photo ? "detail variant-photo" : "detail"} src={variant.photo ?? "/prendas/" + id + ".webp"}
-        width={757} height={897} alt={product.name + ", " + color} loading="eager" />
+      <Gallery key={id} variant={variant} name={product.name} multiple={multiple} />
       {product.cents != null && <p className="detail-price">{price(product.cents)}</p>}
       {multiple ? (
         <fieldset className="options">
@@ -93,7 +116,7 @@ function ProductDetails({ selection, add }: { selection: Selection; add: (id: st
             alt={`Modelo con ${product.name.toLowerCase()} ${color.toLowerCase()}`} />
         </div>
       )}
-      {product.campaign && <Image className="campaign" src={product.campaign} width={1672} height={941} alt="Camiseta Spider vista de espaldas" />}
+      {product.campaign && id === product.id && <Image className="campaign" src={product.campaign} width={1672} height={941} alt="Camiseta Spider vista de espaldas" />}
     </>
   );
 }
@@ -102,25 +125,20 @@ function Social() {
   return (
     <div className="social">
       <a className="icon" href={instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram (nueva pestaña)">
-        <Image src="/social/instagram.svg" alt="" width={21} height={21} loading="eager" />
+        <Image src="/social/instagram.svg" alt="" width={21} height={21} loading="lazy" />
       </a>
       <a className="icon" href={tiktok} target="_blank" rel="noopener noreferrer" aria-label="TikTok (nueva pestaña)">
-        <Image src="/social/tiktok.svg" alt="" width={19} height={22} loading="eager" />
+        <Image src="/social/tiktok.svg" alt="" width={19} height={22} loading="lazy" />
       </a>
     </div>
   );
 }
 
 export default function Catalog({ products: local }: { products: Product[] }) {
-  const [remote, setRemote] = useState<Product[]>([]);
+  const [items, setItems] = useState<Product[] | null>(configured ? null : local);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const products = useMemo(() => {
-    const merged = new Map(local.map(product => [product.id, product]));
-    const added = remote.filter(product => !merged.has(product.id));
-    for (const product of remote) if (merged.has(product.id)) merged.set(product.id, product);
-    return [...added, ...merged.values()];
-  }, [remote, local]);
+  const products = items ?? emptyProducts;
   const palette = useMemo(() => {
     const choices = new Map<string, string>();
     for (const product of products) {
@@ -132,18 +150,22 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const [screen, setScreen] = useState<"cuenta" | "panel" | null>(null);
   useEffect(() => {
     let active = true;
-    loadProducts().then(rows => {
+    loadProducts(local).then(rows => {
       if (!active) return;
-      setRemote(current => [...current.filter(p => !rows.some(row => row.id === p.id)), ...rows]);
+      setItems(rows);
       setFailed(false);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, local]);
   useEffect(() => {
     if (!account.admin && screen === "panel") setScreen("cuenta");
   }, [account.admin, screen]);
   const [category, setCategory] = useState<Category>("Todo");
-  const [color, setColor] = useState<Color | null>(null);
+  const [filterColors, setFilterColors] = useState<Color[]>([]);
+  function toggleColor(color: Color) {
+    setFilterColors(current => current.includes(color)
+      ? current.filter(c => c !== color) : [...current, color]);
+  }
   const [sort, setSort] = useState(0);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -161,7 +183,7 @@ export default function Catalog({ products: local }: { products: Product[] }) {
 
   function reset() {
     setCategory("Todo");
-    setColor(null);
+    setFilterColors([]);
     setQuery("");
     setSearching(false);
     setSort(0);
@@ -177,7 +199,7 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const visible = products.flatMap(product => {
     if (category !== "Todo" && product.category !== category) return [];
     const variant = product.variants.find(option =>
-      (!color || option.color === color) &&
+      (!filterColors.length || filterColors.includes(option.color)) &&
       words.every(word => normalize(product.name + " " + option.color + " " + product.category).includes(word))
     );
     return variant ? [{ product, variant }] : [];
@@ -228,7 +250,7 @@ export default function Catalog({ products: local }: { products: Product[] }) {
               </h1>
               <div className="tools">
                 <button onClick={() => setFilters(true)} aria-haspopup="dialog" className="filter-trigger">
-                  <SlidersHorizontal />Filtros{color && " (1)"}
+                  <SlidersHorizontal />Filtros{filterColors.length > 0 && ` (${filterColors.length})`}
                 </button>
                 <label className="sort">
                   <select aria-label="Ordenar por" value={sort} onChange={e => setSort(Number(e.target.value))}>
@@ -249,8 +271,11 @@ export default function Catalog({ products: local }: { products: Product[] }) {
                 <button className="icon" onClick={closeSearch} aria-label="Cerrar búsqueda"><X /></button>
               </div>
             )}
-            {color && <button className="remove-filter" onClick={() => setColor(null)} aria-label={"Quitar filtro " + color}>{color}<X /></button>}
-            {visible.length > 0 ? (
+            {filterColors.length > 0 && <div className="active-filters">
+              {filterColors.map(color => <button key={color} className="remove-filter" onClick={() => toggleColor(color)}
+                aria-label={"Quitar filtro " + color}>{color}<X /></button>)}
+            </div>}
+            {!items ? (failed ? null : <p role="status" className="loading-products">Cargando prendas…</p>) : visible.length > 0 ? (
               <ul className="products">
                 {visible.map(({ product, variant }, i) => {
                   const label = product.name + ", " + variant.color.toLowerCase();
@@ -259,16 +284,17 @@ export default function Catalog({ products: local }: { products: Product[] }) {
                   return (
                     <li key={product.id}>
                       <button className="product" aria-label={"Ver " + label} aria-haspopup="dialog" onClick={open}>
-                        <picture className={!variant.photo && product.variants.length === 1 ? "product-image mono" : "product-image"}>
-                          {!variant.photo && <source srcSet={`/prendas/${variant.id}-360.webp 360w, /prendas/${variant.id}-640.webp 640w, /prendas/${variant.id}.webp 757w`}
+                        <picture className={!variant.gallery?.[0].path && product.variants.length === 1 ? "product-image mono" : "product-image"}>
+                          {!variant.gallery?.[0].path && <source srcSet={`/prendas/${variant.id}-360.webp 360w, /prendas/${variant.id}-640.webp 640w, /prendas/${variant.id}.webp 757w`}
                             sizes="(max-width: 760px) 46vw, (max-width: 1000px) 30vw, (max-width: 1960px) 22vw, 430px" />}
-                          <Image src={variant.photo ?? "/prendas/" + variant.id + ".webp"} alt={label} width={757} height={897} loading={i < 6 ? "eager" : "lazy"} />
+                          <Image src={galleryOf(variant)[0].src} alt={label} width={757} height={897} loading={i < 6 ? "eager" : "lazy"} />
                         </picture>
                         <span className="product-text">
                           <strong>{product.name}</strong>
-                          {product.variants.length > 1 && !color && !query.trim() ? (
+                          {product.variants.length > 1 && !filterColors.length && !query.trim() ? (
                             <span className="color-preview" aria-hidden="true">
-                              {product.variants.map(option => <span key={option.id} style={{ backgroundColor: tone(option) }} />)}
+                              {product.variants.slice(0, 5).map(option => <span key={option.id} style={{ backgroundColor: tone(option) }} />)}
+                              {product.variants.length > 5 && <small>+{product.variants.length - 5}</small>}
                             </span>
                           ) : <span>{variant.color}</span>}
                           {product.cents != null && <b className="price">{price(product.cents)}</b>}
@@ -303,11 +329,14 @@ export default function Catalog({ products: local }: { products: Product[] }) {
       )}
       {screen === "panel" && account.admin && (
         <Panel title="Panel de control" close={() => setScreen(null)}>
-          <Admin products={products} verify={account.verify} published={product => {
-            setRemote(items => items.some(item => item.id === product.id)
-              ? items.map(item => item.id === product.id ? product : item) : [product, ...items]);
+          {items ? <Admin products={items} verify={account.verify} published={product => {
+            setItems(current => current?.some(item => item.id === product.id)
+              ? current.map(item => item.id === product.id ? product : item) : [product, ...(current ?? [])]);
             reset();
-          }} />
+          }} deleted={id => {
+            setItems(current => current?.filter(item => item.id !== id) ?? null);
+            reset();
+          }} /> : <p role="status">{failed ? "Cierra el panel y vuelve a cargar el catálogo." : "Cargando prendas…"}</p>}
         </Panel>
       )}
 
@@ -316,13 +345,13 @@ export default function Catalog({ products: local }: { products: Product[] }) {
           <fieldset>
             <legend>Color</legend>
             {Array.from(palette, ([c, hex]) => (
-              <button className="choice" key={c} aria-pressed={c === color} onClick={() => setColor(color === c ? null : c)}>
-                <span style={{ backgroundColor: hex }} />{c}{color === c && <Check />}
+              <button className="choice" key={c} aria-pressed={filterColors.includes(c)} onClick={() => toggleColor(c)}>
+                <span style={{ backgroundColor: hex }} />{c}{filterColors.includes(c) && <Check />}
               </button>
             ))}
           </fieldset>
           <button className="btn" onClick={() => setFilters(false)}>Ver resultados ({visible.length})</button>
-          <button className="clear" disabled={!color} onClick={() => setColor(null)}>Quitar filtros</button>
+          <button className="clear" disabled={!filterColors.length} onClick={() => setFilterColors([])}>Quitar filtros</button>
         </Panel>
       )}
       {selection && (

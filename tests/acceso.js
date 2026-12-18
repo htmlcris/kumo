@@ -45,6 +45,10 @@ async page => {
     if (url.pathname==="/rest/v1/kumo_prendas") {
       if (req.method()==="GET") return reply(data);
       if (!admin || revoked) return reply({},403);
+      if (req.method()==="DELETE") {
+        const index=data.findIndex(r=>!r.original && "eq."+r.id===url.searchParams.get("id") && "eq."+r.revision===url.searchParams.get("revision"));
+        return reply(index<0?[]:data.splice(index,1));
+      }
       if (req.method()==="PATCH") {
         const row = data.find(r=>"eq."+r.id===url.searchParams.get("id") && "eq."+r.revision===url.searchParams.get("revision"));
         if (!row) return reply([]);
@@ -53,6 +57,13 @@ async page => {
       }
       data.unshift({...req.postDataJSON(),revision:1});
       return reply([data[0]],201);
+    }
+    if (url.pathname==="/storage/v1/object/kumo-prendas" && req.method()==="DELETE" && admin && !revoked) {
+      for (const path of req.postDataJSON().prefixes) {
+        const i=photos.findIndex(name=>name.endsWith("/"+path));
+        if (i>=0) photos.splice(i,1);
+      }
+      return reply([]);
     }
     if (url.pathname.startsWith("/storage/v1/object/public/")) {
       return route.fulfill({path:"public/prendas/spider-360.webp",contentType:"image/webp",headers});
@@ -147,6 +158,11 @@ async page => {
   await press("Azul");
   await press("Ver resultados (1)");
   check(await button("Ver Camiseta de prueba, azul").isVisible(), "Filtro de color personalizado");
+  await press("Filtros (1)");
+  await press("Crema");
+  await press("Ver resultados (2)");
+  check(await button("Filtros (2)").isVisible() && await button("Ver Calentador, crema").isVisible(),"Combinar dos filtros de color");
+  await press("Quitar filtro Crema");
   await press("Quitar filtro Azul");
   await press("Ver Camiseta de prueba, negro");
   check(await dialog.getByText("$21.35",{exact:true}).isVisible(),"Precio en ficha");
@@ -170,6 +186,67 @@ async page => {
   await press("Añadir al carrito Camiseta Spider, negro");
   check(await dialog.locator(".pending-price").isVisible() && !await dialog.locator(".cart-amount").count(),"Evitar total parcial con precios pendientes");
   await press("Cerrar");
+  const panel = async () => {
+    await press("Mi cuenta");
+    await press("Panel de control");
+    await shown("Nueva prenda");
+  };
+  await panel();
+  const editTest = "Editar Camiseta de prueba, negro";
+  const upload = (color,files) => dialog.getByLabel("Foto "+color,{exact:true}).setInputFiles(files);
+  const image="public/prendas/web-360.webp";
+  await press(editTest);
+  await upload("Negro", Array(8).fill(image));
+  check(await dialog.getByText(/Cada color admite/).isVisible(),"Rechazar más de ocho fotos en un color");
+  await upload("Negro",[image,"public/prendas/spider-360.webp"]);
+  await upload("Blanco",image);
+  await press("Usar como portada la foto 3 de Negro");
+  await press("Quitar foto 2 de Negro");
+  await dialog.locator(".variant-editor").first().evaluate(el=>el.scrollIntoView());
+  await capture("fotos");
+  for(const color of ["Rojo","Verde","Vino","Arena"]) {
+    await choose(color);
+    await upload(color,image);
+  }
+  await press("Guardar cambios");
+  await shown("Nueva prenda");
+  const row = data.find(r=>!r.original);
+  check(row.colores.length===7 && photos.length===9 && row.variantes[0].extras.length===1 &&
+    row.variantes[1].extras.length===1,"Siete colores y dos galerías independientes");
+  await press("Cerrar");
+  await page.reload();
+  await press("Ver Camiseta de prueba, negro");
+  const source=()=>dialog.locator(".detail").getAttribute("src");
+  check((await source()).endsWith(row.variantes[0].foto),"Portada tras recargar");
+  await press("Ver foto 2 de 2, Negro");
+  check((await source()).endsWith(row.variantes[0].extras[0]),"Segunda vista del color");
+  await dialog.getByRole("radio",{name:"Blanco"}).check();
+  check((await source()).endsWith(row.variantes[1].foto),"Restablecer portada al cambiar de color");
+  await capture("galeria");
+  await press("Cerrar");
+  await panel();
+  await press(editTest);
+  await press("Quitar foto 2 de Blanco");
+  await press("Guardar cambios");
+  await shown("Nueva prenda");
+  check(photos.length===8 && !row.variantes[1].extras.length,"Retirar solo la foto descartada");
+  await press(editTest);
+  await press("Eliminar prenda");
+  await page.screenshot({path:".playwright-cli/"+mode+"-eliminar.png",animations:"disabled"});
+  check(await page.locator(".delete-confirm").evaluate(el=>el.clientHeight<420),"Confirmación compacta");
+  await press("Cancelar");
+  check(await button("Guardar cambios").isVisible() && data.includes(row),"Cancelar conserva la prenda");
+  for(const label of [editTest,"Editar Sudadera Core, blanco","Editar Sudadera Web Zip, negro"]) {
+    if(label!==editTest) await press(label);
+    await press("Eliminar prenda");
+    await press("Sí, eliminar");
+    await shown("Nueva prenda");
+  }
+  check(!photos.length && !data.includes(row) && data.filter(r=>r.eliminada).length===2,"Eliminar nuevas, originales y editadas");
+  await press("Cerrar");
+  await page.reload();
+  await shown("Ver Calentador, negro");
+  check(await page.locator(".products li").count()===7 && !await button("Ver Camiseta de prueba, negro").count(),"Las eliminadas no vuelven tras recargar");
   await press("Mi cuenta");
   await shown("Panel de control");
   revoked=true;

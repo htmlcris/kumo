@@ -6,17 +6,33 @@ export const swatches: Record<string, string> = {
   "Verde oscuro": "#344140",
   "Gris jaspeado": "#bcbab7",
   "Café": "#6a5b49",
+  Arena: "#c7ad89",
+  Grafito: "#4b4c50",
+  "Azul marino": "#182944",
+  Azul: "#315dac",
+  Celeste: "#98ccec",
+  Oliva: "#71764a",
+  Verde: "#27845b",
+  Mostaza: "#d3a330",
+  Naranja: "#dc692d",
+  Rojo: "#c32933",
+  Vino: "#74263b",
+  Rosa: "#eda4b1",
+  Lila: "#bfabde",
+  Morado: "#734990",
 };
 export type Category = typeof categories[number];
 export type Color = string;
 export const colors = Object.keys(swatches) as Color[];
 export type Size = "S" | "M" | "L";
+export const maxColors = 24;
+export const maxPhotos = 8;
+export type Photo = { path: string | null; src: string };
 export type Variant = {
   id: string;
   color: Color;
   hex?: string;
-  path?: string;
-  photo?: string;
+  gallery?: Photo[];
   model?: { src: string; position: "left" | "right" | "center" };
 };
 export type Product = {
@@ -36,7 +52,12 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 export const price = (cents: number) => usd.format(cents / 100);
 export const tone = (variant: Variant) => variant.hex ?? swatches[variant.color];
 
-// El id de cada variante identifica su foto y se conserva en el carrito.
+export const galleryOf = (v: Variant): Photo[] =>
+  v.gallery ?? [{ path: null, src: "/prendas/" + v.id + ".webp" }];
+export const thumbnail = (v: Variant) => v.gallery?.[0].path
+  ? v.gallery[0].src : "/prendas/" + v.id + "-360.webp";
+
+// El id de cada variante se conserva en el carrito al cambiar de portada.
 export const products: Product[] = [
   {
     id: "calentador", name: "Calentador", category: "Calentadores",

@@ -9,8 +9,8 @@ Usa Node.js 22 o posterior. Con `npm ci` instalas las dependencias y con `npm ru
 ## Activar Supabase
 
 1. Abre el proyecto de la tienda. En **Authentication → Users**, comprueba que el UID de tu cuenta sea `6d584563-2b63-44fb-96d2-53ff696e2ffe`. Debes poder acceder con correo y contraseña. Si tu cuenta tiene otro UID, cambia la asignación al final del script antes de ejecutarlo.
-2. En **SQL Editor**, ejecuta [supabase/kumo.sql](supabase/kumo.sql) completo una sola vez para la instalación inicial. A continuación ejecuta [la migración de gestión de prendas](supabase/migrations/20261218_gestion_prendas.sql). Si el proyecto ya tiene las tablas de KUMO, ejecuta únicamente la migración. Esta conserva tus datos y añade precios, variantes, control de versiones y permisos de edición.
-3. Copia la URL del proyecto y la [clave pública](https://supabase.com/docs/guides/getting-started/api-keys) de Connect en el archivo `.env` de la raíz. Si lo necesitas, crea el archivo con la plantilla [.env.example](.env.example).
+2. En **SQL Editor**, ejecuta [supabase/kumo.sql](supabase/kumo.sql) completo una sola vez para la instalación inicial. A continuación ejecuta [la migración de gestión de prendas](supabase/migrations/20261218_gestion_prendas.sql). Por último aplica [la migración de galerías y eliminación](supabase/migrations/20261219_galerias_y_eliminacion.sql). Si el proyecto ya permite editar prendas y precios, ejecuta solo esta última migración.
+3. Copia la URL del proyecto y la [clave pública](https://supabase.com/docs/guides/getting-started/api-keys) de Connect en el archivo `.env` de la raíz.
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://TU_PROYECTO.supabase.co
@@ -33,17 +33,21 @@ where user_id = '6d584563-2b63-44fb-96d2-53ff696e2ffe';
 
 Para asignar el rol a otra cuenta, ejecuta solo el bloque de asignación al final de [kumo.sql](supabase/kumo.sql), desde `insert into public.kumo_roles` hasta `returning user_id, rol;`, con el UID correspondiente. Para retirarlo, cambia la columna `rol` de esa fila a `usuario` en Table Editor. El cambio se aplica a la siguiente escritura. La interfaz vuelve a consultar los permisos al recuperar el foco, al abrir la cuenta y cada minuto con la página visible.
 
-### Publicar y editar prendas
+### Publicar, editar y eliminar prendas
 
 En **Mi cuenta → Panel de control**, pulsa **Nueva prenda** o busca un producto en **Mis prendas**. Al elegir una fila puedes cambiar nombre, categoría, precio, descripción, tallas, colores y fotos. Si otra persona guardó una versión más reciente, recarga el catálogo antes de editar de nuevo.
 
 Cada prenda tiene un precio en USD para todas sus variantes. Se admiten hasta dos decimales, con punto o coma. Las prendas anteriores pueden seguir sin precio. El carrito y WhatsApp calculan el importe en centavos y solo muestran un total monetario cuando todas las prendas tienen precio.
 
-Elige hasta seis colores predefinidos o usa **Otro color**. Cada muestra se puede ajustar con el selector de tono y el nombre. Adjunta una foto por color en JPG, PNG o WebP de hasta 10 MB. La aplicación encuadra la imagen sin recortarla y genera un WebP de 757 × 897. Las fotos anteriores se conservan si no subes reemplazos. Todas las tallas elegidas se aplican a cada color.
+Elige hasta 24 colores entre los tonos de la paleta y los que crees con **Otro color**. Puedes ajustar el nombre y el tono. Usa **Añadir fotos** para seleccionar varias imágenes a la vez. Se admiten de 1 a 8 fotos por color en JPG, PNG o WebP de hasta 10 MB cada una. La aplicación encuadra la imagen sin recortarla y genera un WebP de 757 × 897. Pulsa una miniatura para elegir la portada o la cruz para retirar la imagen. Los cambios se aplican al guardar. Todas las tallas elegidas se aplican a cada color.
 
-El bucket público `kumo-prendas` está reservado para fotos de catálogo. La tabla `kumo_prendas` contiene las altas y los cambios a las nueve prendas iniciales. La primera edición de una prenda local guarda una fila con su identificador en `original`. El catálogo usa esa fila en el lugar de la prenda inicial. Las ediciones sucesivas actualizan la misma fila. Las fotos de sustitución se guardan en rutas nuevas, sin borrar los archivos anteriores.
+En la tienda puedes combinar varios colores en **Filtros**. La ficha muestra la galería del color elegido. El carrito usa su portada.
 
-Sin configuración se mantiene el catálogo local y el acceso queda desactivado. Si la consulta a Supabase falla, la tienda conserva los productos locales y ofrece reintentar.
+Al final de **Editar prenda**, pulsa **Eliminar prenda** y revisa el nombre antes de confirmar. La eliminación es definitiva y afecta a todos los colores. Las prendas creadas en el panel se borran de la tabla. Las iniciales se sustituyen por una marca con `eliminada = true` para que la versión estática no las vuelva a mostrar.
+
+El bucket público `kumo-prendas` está reservado para fotos de catálogo. La tabla `kumo_prendas` contiene las altas y los cambios a las nueve prendas iniciales. La primera edición de una prenda local guarda una fila con su identificador en `original`. El catálogo usa esa fila en el lugar de la prenda inicial. Las ediciones sucesivas actualizan la misma fila. Las fotos se guardan en rutas nuevas. Después de confirmar un cambio, la aplicación solicita retirar los archivos descartados. Las políticas de Storage protegen las portadas y fotos adicionales aún en uso. Si la limpieza falla, pueden quedar archivos sin usar en el bucket.
+
+Sin configuración se mantiene el catálogo local y el acceso queda desactivado. Si la consulta a Supabase falla, la tienda ofrece reintentar antes de mostrar productos para evitar que reaparezcan prendas eliminadas.
 
 ## Pruebas de navegación
 

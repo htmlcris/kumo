@@ -5,7 +5,7 @@ import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { orderLink } from "./contact";
 import { LiquidMetalButton } from "./liquid-metal-button";
-import { price, type Product, type Size } from "./products";
+import { price, thumbnail, type Product, type Size } from "./products";
 
 type Quantities = Record<string, number>;
 const cartKey = "kumo:carrito";
@@ -16,9 +16,9 @@ export function useCart(products: Product[]) {
   const [sessionOnly, setSessionOnly] = useState(false);
   const options = useMemo(() => products.flatMap(product =>
     product.variants.flatMap(variant => (product.sizes ?? [undefined]).map(size => ({
-      id: lineId(variant.id, size), image: variant.photo ?? `/prendas/${variant.id}-360.webp`,
+      id: lineId(variant.id, size), image: thumbnail(variant),
       name: product.name, color: variant.color, size, cents: product.cents,
-      mono: !variant.photo && product.variants.length === 1,
+      mono: !variant.gallery?.[0].path && product.variants.length === 1,
     })))
   ), [products]);
 
