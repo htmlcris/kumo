@@ -7,7 +7,6 @@ colors:
   p-surface: "#eeeeee"
   p-muted: "#555555"
   line: "#dddddd"
-  checkout: "#cda8ff"
   action-hover: "#262626"
 typography:
   display:
@@ -80,7 +79,7 @@ components:
     rounded: "{rounded.sharp}"
     padding: "0px 16px"
   buy:
-    backgroundColor: "{colors.checkout}"
+    backgroundColor: "{colors.p-ink}"
     rounded: "999px"
   brand:
     width: "87px"
@@ -120,7 +119,7 @@ La cuadrícula se mantiene plana, sin sombras. Al pasar el puntero, la prenda su
 
 ## Shapes
 
-Las fotos y los campos tienen esquinas rectas. Las muestras de color y el contador del carrito son circulares. Comprar tiene fondo lila y un borde metálico de 4 px. Los iconos de la cabecera tienen un área interactiva de 44 × 44 px.
+Las fotos y los campos tienen esquinas rectas. Las muestras de color y el contador del carrito son circulares. Comprar tiene fondo negro mate, extremos redondeados y texto blanco. Los iconos de la cabecera tienen un área interactiva de 44 × 44 px.
 
 ## Components
 
@@ -131,7 +130,7 @@ Las fotos y los campos tienen esquinas rectas. Las muestras de color y el contad
 - **Prenda.** La foto conserva la proporción 757 × 897. El botón más abre la ficha para elegir talla y color si hay opciones. En prendas sin opciones añade una unidad y abre el carrito.
 - **Variantes.** La foto cambia con el color. Las muestras circulares usan un anillo para marcar la selección. Las tallas son controles rectangulares de 46 px y la activa se muestra sobre negro.
 - **Filtros.** Una marca indica el color elegido. El filtro aplicado incluye una cruz para quitarlo. La acción de limpiar se desactiva si no hay selección.
-- **Acciones.** El botón principal mide al menos 52 px de alto y pasa a gris oscuro al acercar el puntero. Comprar usa Liquid Metal o su variante estática con movimiento reducido.
+- **Acciones.** El botón principal mide al menos 52 px de alto y pasa a gris oscuro al acercar el puntero. En Comprar aparece una flecha al pasar el cursor y el botón se comprime al pulsarlo. Con movimiento reducido solo cambia el tono.
 - **Campos.** La búsqueda lleva una línea inferior.
 
 ## Do's and Don'ts

@@ -1,10 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowUpRight, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { orderLink } from "./contact";
-import { LiquidMetalButton } from "./liquid-metal-button";
 import { price, thumbnail, type Product, type Size } from "./products";
 
 type Quantities = Record<string, number>;
@@ -128,10 +127,13 @@ export function Cart({ cart, close }: CartProps) {
         <div className="cart-total"><span>Total</span><strong aria-live="polite">{count}</strong></div>
         {complete && <div className="cart-amount"><span>Importe (USD)</span><strong aria-live="polite">{price(amount)}</strong></div>}
         {!complete && amount > 0 && <p className="pending-price">Hay precios por confirmar. Consulta el total en WhatsApp.</p>}
-        <LiquidMetalButton onClick={buy} aria-describedby="whatsapp-note"
-          icon={<Image src="/social/whatsapp.svg" alt="" width={23} height={23} />}>
-          Comprar
-        </LiquidMetalButton>
+        <button type="button" className="buy-button" onClick={buy} aria-describedby="whatsapp-note">
+          <span className="buy-label">
+            <Image src="/social/whatsapp.svg" alt="" width={22} height={22} />
+            Comprar
+            <ArrowUpRight aria-hidden="true" />
+          </span>
+        </button>
         <p id="whatsapp-note">Revisa y envía tu pedido en WhatsApp.</p>
         <button className="clear" onClick={close}>Seguir comprando</button>
       </div>

@@ -54,10 +54,10 @@ async page => {
     await entrance.waitFor({state: "hidden", timeout: 3500});
     await count(9, "Entrada automática al catálogo");
     check(await fits(), "Sin desbordamiento horizontal");
-    await page.locator(".product-image img").last().scrollIntoViewIfNeeded();
-    await page.locator(".product-image img").evaluateAll(images => Promise.all(images.map(i => i.decode())));
+    await page.locator("footer").scrollIntoViewIfNeeded();
+    await page.locator("img:visible").evaluateAll(images => Promise.all(images.map(i => i.decode())));
     await page.evaluate(() => window.scrollTo(0, 0));
-    check(await page.evaluate(() => Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)), "Imágenes cargadas");
+    check(await page.locator("img:visible").evaluateAll(images => images.every(i => i.complete && i.naturalWidth > 0)), "Imágenes cargadas");
     await screenshot("catalogo");
     await press("Sudaderas");
     await count(4, "Categoría sudaderas");
@@ -136,8 +136,24 @@ async page => {
     await entrance.waitFor({state:"hidden",timeout:3500});
     await press("Carrito, 3 prendas");
     check(await cart.getByRole("listitem").count() === 2, "Persistencia después de recargar");
-    await cart.locator(".metal-border canvas").waitFor({ timeout: 5000 });
-    check(await cart.locator(".metal-border canvas").evaluate(el => el.width > 0 && el.height > 0), "Liquid Metal activo");
+    const buy = button("Comprar");
+    const settle = () => buy.evaluate(el => Promise.all(
+      el.getAnimations({subtree:true}).map(animation => animation.finished.catch(() => {}))));
+    check(await buy.evaluate(el => getComputedStyle(el).backgroundColor === "rgb(0, 0, 0)" &&
+      getComputedStyle(el).boxShadow === "none" && !el.querySelector("canvas")), "Comprar en negro mate");
+    if (!touch) {
+      await buy.hover();
+      await settle();
+      check(await buy.locator("svg").evaluate(el => getComputedStyle(el).opacity === "1"), "Flecha al pasar el cursor");
+      await page.mouse.down();
+      await settle();
+      check(await buy.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a < 1), "Respuesta al pulsar Comprar");
+      const bounds = await buy.boundingBox();
+      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y - 10);
+      await page.mouse.up();
+      await settle();
+      check(await buy.locator("svg").evaluate(el => getComputedStyle(el).opacity === "0"), "Retorno al retirar el cursor");
+    }
     check(await fits() && await cart.evaluate(el => el.scrollWidth <= el.clientWidth), "Carrito sin desbordamiento");
     await screenshot("carrito");
 
@@ -166,8 +182,9 @@ async page => {
     await press("Quitar Sudadera Core, blanco");
     check(await total.innerText() === "2 prendas", "Eliminar una línea");
     await page.emulateMedia({reducedMotion:"reduce"});
-    await cart.locator("canvas").waitFor({state:"detached",timeout:3000});
-    check(await button("Comprar").isEnabled(), "Comprar sin animación");
+    if (!touch) await buy.hover();
+    check(await buy.isEnabled() && await buy.evaluate(el => getComputedStyle(el).transitionDuration === "0s"
+      && !el.getAnimations({subtree:true}).length), "Comprar sin animación");
     await press("Quitar " + item);
     check(await cart.getByText("Tu carrito está vacío.").isVisible(), "Vaciar carrito");
     await press("Cerrar");

@@ -177,7 +177,7 @@ async page => {
     let href="";
     const original=window.open;
     window.open=url=>{ href=url; return null; };
-    document.querySelector(".metal-button").click();
+    document.querySelector(".buy-button").click();
     window.open=original;
     return new URL(href).searchParams.get("text");
   });

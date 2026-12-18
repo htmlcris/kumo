@@ -78,4 +78,4 @@ playwright-cli -s=kumo-mobile close
 
 ## Marca
 
-El logo se obtuvo del PNG facilitado. La animación vive en [app/brand.tsx](app/brand.tsx) y [app/globals.css](app/globals.css). [El botón Comprar](app/liquid-metal-button.tsx) adapta el componente de Paper Design al CSS del catálogo, con borde estático para movimiento reducido y equipos sin WebGL 2. Archivo se aloja localmente. Los iconos de interfaz son de Lucide. Las marcas de redes sociales pertenecen a sus titulares y se detallan en [los créditos](public/social/icons-credits.json).
+El logo se obtuvo del PNG facilitado. La animación vive en [app/brand.tsx](app/brand.tsx) y [app/globals.css](app/globals.css). [El botón Comprar](app/cart.tsx) usa transiciones CSS y respeta la preferencia de movimiento reducido. Archivo se aloja localmente. Los iconos de interfaz son de Lucide. Las marcas de redes sociales pertenecen a sus titulares y se detallan en [los créditos](public/social/icons-credits.json).
