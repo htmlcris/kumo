@@ -1,0 +1,87 @@
+export const categories = ["Todo", "Camisetas", "Sudaderas", "Calentadores"] as const;
+export const swatches: Record<string, string> = {
+  Negro: "#161616",
+  Blanco: "#ffffff",
+  Crema: "#e8e2d4",
+  "Verde oscuro": "#344140",
+  "Gris jaspeado": "#bcbab7",
+  "Café": "#6a5b49",
+};
+export type Category = typeof categories[number];
+export type Color = string;
+export const colors = Object.keys(swatches) as Color[];
+export type Size = "S" | "M" | "L";
+export type Variant = {
+  id: string;
+  color: Color;
+  hex?: string;
+  path?: string;
+  photo?: string;
+  model?: { src: string; position: "left" | "right" | "center" };
+};
+export type Product = {
+  id: string;
+  rowId?: string;
+  revision?: number;
+  cents?: number;
+  name: string;
+  category: Exclude<Category, "Todo">;
+  variants: Variant[];
+  sizes?: Size[];
+  detail: string;
+  campaign?: string;
+};
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+export const price = (cents: number) => usd.format(cents / 100);
+export const tone = (variant: Variant) => variant.hex ?? swatches[variant.color];
+
+// El id de cada variante identifica su foto y se conserva en el carrito.
+export const products: Product[] = [
+  {
+    id: "calentador", name: "Calentador", category: "Calentadores",
+    detail: "Corte amplio con cintura elástica, cordón ajustable y bolsillos laterales.",
+    variants: [
+      { id: "calentador-negro", color: "Negro", model: { src: "/prendas/calentador-modelo-1.webp", position: "center" } },
+      { id: "calentador-crema", color: "Crema", model: { src: "/prendas/calentador-modelo-2.webp", position: "left" } },
+      { id: "calentador-verde", color: "Verde oscuro", model: { src: "/prendas/calentador-modelo-2.webp", position: "right" } },
+      { id: "calentador-gris", color: "Gris jaspeado", model: { src: "/prendas/calentador-modelo-3.webp", position: "left" } },
+      { id: "calentador-cafe", color: "Café", model: { src: "/prendas/calentador-modelo-3.webp", position: "right" } },
+    ],
+    sizes: ["S", "M", "L"],
+  },
+  {
+    id: "spider", name: "Camiseta Spider", category: "Camisetas", variants: [{ id: "spider", color: "Negro" }],
+    detail: "Camiseta de corte amplio con hombros caídos y la araña de KUMO estampada en blanco en la espalda.",
+    campaign: "/campana.webp",
+  },
+  {
+    id: "core", name: "Sudadera Core", category: "Sudaderas", variants: [{ id: "core", color: "Blanco" }],
+    detail: "Sudadera con capucha, bolsillo canguro y el nombre de KUMO en el pecho.",
+  },
+  {
+    id: "web", name: "Sudadera Web Zip", category: "Sudaderas", variants: [{ id: "web", color: "Negro" }],
+    detail: "Sudadera con cierre frontal y telarañas blancas que recorren la capucha y los hombros.",
+  },
+  {
+    id: "gothic", name: "Camiseta Gothic", category: "Camisetas", variants: [{ id: "gothic", color: "Blanco" }],
+    detail: "Camiseta amplia de manga corta con letras góticas negras en el frente.",
+  },
+  {
+    id: "arachne", name: "Sudadera Aracne", category: "Sudaderas", variants: [{ id: "arachne", color: "Blanco" }],
+    detail: "Sudadera con una araña en la espalda y telarañas negras en ambas mangas.",
+  },
+  {
+    id: "thorn", name: "Camiseta Thorn", category: "Camisetas", variants: [{ id: "thorn", color: "Negro" }],
+    detail: "Camiseta de cuello redondo y manga amplia con el nombre de KUMO entre espinas.",
+  },
+  {
+    id: "spider-white", name: "Camiseta Spider", category: "Camisetas", variants: [{ id: "spider-white", color: "Blanco" }],
+    detail: "Camiseta de corte amplio con hombros caídos y la araña de KUMO estampada en negro en la espalda.",
+  },
+  {
+    id: "mini", name: "Sudadera Mini Spider", category: "Sudaderas", variants: [{ id: "mini", color: "Negro" }],
+    detail: "Sudadera de corte amplio con capucha, bolsillo canguro y una pequeña araña blanca en el pecho.",
+  },
+];
+

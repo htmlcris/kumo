@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T01:03:52.748Z",
+  "title": "Design System: KUMO",
+  "extensions": {
+    "colorMeta": {
+      "p-ink": {
+        "role": "primary",
+        "displayName": "Negro",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "p-bg": {
+        "role": "neutral",
+        "displayName": "Blanco",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "p-surface": {
+        "role": "neutral",
+        "displayName": "Gris de fondo",
+        "canonical": "#eeeeee",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "p-muted": {
+        "role": "neutral",
+        "displayName": "Gris de texto",
+        "canonical": "#555555",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Gris de separación",
+        "canonical": "#dddddd",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "action-hover": {
+        "role": "neutral",
+        "displayName": "Gris de acción",
+        "canonical": "#262626",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Título",
+        "purpose": "Encabeza el catálogo."
+      },
+      "panel": {
+        "displayName": "Panel",
+        "purpose": "Identifica la ficha o los filtros."
+      },
+      "body": {
+        "displayName": "Texto",
+        "purpose": "Describe las prendas."
+      },
+      "product": {
+        "displayName": "Prenda",
+        "purpose": "Nombra cada diseño."
+      },
+      "action": {
+        "displayName": "Acción",
+        "purpose": "Identifica el botón principal."
+      },
+      "category": {
+        "displayName": "Categoría",
+        "purpose": "Permite cambiar la familia de prendas."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.23,1,.32,1)",
+        "purpose": "Transiciones de la interfaz."
+      },
+      {
+        "name": "dismiss",
+        "value": "1.85s",
+        "purpose": "Duración total de la entrada."
+      },
+      {
+        "name": "drop",
+        "value": "1.66s",
+        "purpose": "Descenso de la araña hasta la cabecera."
+      },
+      {
+        "name": "sheet",
+        "value": "340ms cubic-bezier(.32,.72,0,1)",
+        "purpose": "Entrada del panel lateral."
+      },
+      {
+        "name": "beat",
+        "value": "260ms",
+        "purpose": "Actualización de la cantidad de prendas."
+      },
+      {
+        "name": "product-image",
+        "value": "480ms",
+        "purpose": "Ampliación dentro de la foto."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "max-1000",
+        "value": "1000px"
+      },
+      {
+        "name": "max-760",
+        "value": "760px"
+      },
+      {
+        "name": "max-520",
+        "value": "520px"
+      },
+      {
+        "name": "max-370",
+        "value": "370px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Acción principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Añade la prenda al carrito desde la ficha.",
+      "html": "<button class=\"ds-button-primary\">Añadir al carrito</button>",
+      "css": ".ds-button-primary{box-sizing:border-box;font:400 16px/1.4 var(--font-text,\"Archivo Variable\",sans-serif);background:none;color:var(--p-ink,#000);border:0;border-radius:0;padding:0;cursor:pointer;transition:transform 150ms var(--ease,cubic-bezier(.23,1,.32,1)),background-color 160ms ease}.ds-button-primary:focus-visible{outline:2px solid var(--p-ink,#000);outline-offset:3px}.ds-button-primary:active:not(:disabled){transform:scale(.97)}.ds-button-primary{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;min-height:52px;background:var(--p-ink,#000);color:var(--p-bg,#fff);text-transform:uppercase;font-weight:600;font-size:14px;letter-spacing:.03em;padding:12px 18px}.ds-button-primary:hover{background:#262626;transform:translateY(-1px)}.ds-button-primary:active:not(:disabled){transform:translateY(1px) scale(.985)}@media(prefers-reduced-motion:reduce){.ds-button-primary,.ds-button-primary:active,.ds-button-primary svg,.ds-button-primary span{transition:none!important;transform:none!important;animation:none!important}}"
+    },
+    {
+      "name": "Quitar filtros",
+      "kind": "button",
+      "refersTo": "button-clear",
+      "description": "Limpia la selección de color.",
+      "html": "<button class=\"ds-button-clear\">Quitar filtros</button>",
+      "css": ".ds-button-clear{box-sizing:border-box;font:400 16px/1.4 var(--font-text,\"Archivo Variable\",sans-serif);background:none;color:var(--p-ink,#000);border:0;border-radius:0;padding:0;cursor:pointer;transition:transform 150ms var(--ease,cubic-bezier(.23,1,.32,1)),background-color 160ms ease}.ds-button-clear:focus-visible{outline:2px solid var(--p-ink,#000);outline-offset:3px}.ds-button-clear:active:not(:disabled){transform:scale(.97)}.ds-button-clear{display:block;margin:10px auto;min-height:44px;font-size:14px;text-decoration:underline}.ds-button-clear:hover{color:var(--p-ink,#000)}.ds-button-clear:disabled{color:#888;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-clear,.ds-button-clear:active,.ds-button-clear svg,.ds-button-clear span{transition:none!important;transform:none!important;animation:none!important}}"
+    },
+    {
+      "name": "Categorías",
+      "kind": "nav",
+      "refersTo": "category-nav",
+      "description": "Subraya la familia seleccionada.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Categorías\"><button aria-pressed=\"true\">Todas</button><button aria-pressed=\"false\">Camisetas</button><button aria-pressed=\"false\">Sudaderas</button></nav>",
+      "css": ".ds-nav button{box-sizing:border-box;font:400 16px/1.4 var(--font-text,\"Archivo Variable\",sans-serif);background:none;color:var(--p-ink,#000);border:0;border-radius:0;padding:0;cursor:pointer;transition:transform 150ms var(--ease,cubic-bezier(.23,1,.32,1)),background-color 160ms ease}.ds-nav button:focus-visible{outline:2px solid var(--p-ink,#000);outline-offset:3px}.ds-nav button:active:not(:disabled){transform:scale(.97)}.ds-nav{display:flex;gap:clamp(20px,2.3vw,42px);align-items:center}.ds-nav button{position:relative;min-height:44px;font-size:13px;font-weight:550;letter-spacing:.025em;text-transform:uppercase}.ds-nav button[aria-pressed=true]{font-weight:750}.ds-nav button:after{content:\"\";position:absolute;inset:auto 0 7px;height:1.5px;background:var(--p-ink,#000);transform:scaleX(0);transform-origin:left;transition:transform 220ms var(--ease,cubic-bezier(.23,1,.32,1))}.ds-nav button:hover:after,.ds-nav button[aria-pressed=true]:after{transform:scaleX(1)}@media(prefers-reduced-motion:reduce){.ds-nav button:after{transition:none}}@media(prefers-reduced-motion:reduce){.ds-nav button,.ds-nav button:active,.ds-nav button svg,.ds-nav button span{transition:none!important;transform:none!important;animation:none!important}}"
+    },
+    {
+      "name": "Prenda",
+      "kind": "card",
+      "refersTo": "product-card",
+      "description": "Abre la ficha desde la fotografía o el nombre.",
+      "html": "<button class=\"ds-product-card\" aria-label=\"Ver Camiseta Spider, negro\"><span class=\"ds-photo\"><span></span></span><span class=\"ds-text\"><strong>Camiseta Spider</strong><span>Negro</span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M12 5v14\"/></svg></span></button>",
+      "css": ".ds-product-card{box-sizing:border-box;font:400 16px/1.4 var(--font-text,\"Archivo Variable\",sans-serif);background:none;color:var(--p-ink,#000);border:0;border-radius:0;padding:0;cursor:pointer;transition:transform 150ms var(--ease,cubic-bezier(.23,1,.32,1)),background-color 160ms ease}.ds-product-card:focus-visible{outline:2px solid var(--p-ink,#000);outline-offset:3px}.ds-product-card:active:not(:disabled){transform:scale(.97)}.ds-product-card{display:block;width:100%;text-align:left}.ds-photo{display:block;overflow:hidden;background:var(--p-surface,#eee)}.ds-photo span{display:block;aspect-ratio:757/897;background:url(data:image/webp;base64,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) center/cover;filter:grayscale(1) brightness(1.035);transition:transform 480ms var(--ease,cubic-bezier(.23,1,.32,1))}.ds-text{display:grid;position:relative;gap:4px;padding:15px 30px 0 0}.ds-text strong{text-transform:uppercase;font-weight:670;letter-spacing:-.015em;font-size:clamp(14px,1.07vw,18px);line-height:1.24}.ds-text span{font-size:14px;color:var(--p-muted,#555)}.ds-text svg{position:absolute;right:0;top:13px;transition:transform .25s var(--ease,cubic-bezier(.23,1,.32,1))}.ds-product-card:hover{transform:translateY(-2px)}.ds-product-card:hover .ds-photo span{transform:scale(1.03)}.ds-product-card:hover svg{transform:rotate(90deg)}@media(prefers-reduced-motion:reduce){.ds-product-card,.ds-product-card:active,.ds-product-card svg,.ds-product-card span{transition:none!important;transform:none!important;animation:none!important}}"
+    },
+    {
+      "name": "Añadir al carrito",
+      "kind": "button",
+      "refersTo": "quick-add",
+      "description": "Añade una unidad desde la cuadrícula.",
+      "html": "<button class=\"ds-quick\" aria-label=\"Añadir al carrito\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" stroke=\"currentColor\"><path d=\"M2 9h14M9 2v14\"/></svg></button>",
+      "css": ".ds-quick{width:44px;height:44px;border:0;border-radius:50%;background:#f2f2f2;color:black}"
+    },
+    {
+      "name": "Filtro activo",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Permite retirar un filtro de color.",
+      "html": "<button class=\"ds-filter-chip\" aria-label=\"Quitar filtro Negro\">Negro<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg></button>",
+      "css": ".ds-filter-chip{box-sizing:border-box;font:400 16px/1.4 var(--font-text,\"Archivo Variable\",sans-serif);background:none;color:var(--p-ink,#000);border:0;border-radius:0;padding:0;cursor:pointer;transition:transform 150ms var(--ease,cubic-bezier(.23,1,.32,1)),background-color 160ms ease}.ds-filter-chip:focus-visible{outline:2px solid var(--p-ink,#000);outline-offset:3px}.ds-filter-chip:active:not(:disabled){transform:scale(.97)}.ds-filter-chip{display:flex;align-items:center;min-height:44px;gap:10px;font-size:14px;padding-inline:16px;background:var(--p-surface,#eee)}.ds-filter-chip:hover{background:var(--p-surface,#eee)}@media(prefers-reduced-motion:reduce){.ds-filter-chip,.ds-filter-chip:active,.ds-filter-chip svg,.ds-filter-chip span{transition:none!important;transform:none!important;animation:none!important}}"
+    },
+    {
+      "name": "Comprar",
+      "kind": "input",
+      "refersTo": "buy",
+      "description": "Abre el borrador del pedido en WhatsApp. Ejemplo estático.",
+      "html": "<button class=\"ds-buy\">Comprar</button>",
+      "css": ".ds-buy{border:4px solid #9182ae;border-radius:999px;background:#cda8ff;color:#170d20;font-weight:550;padding:16px 32px}"
+    },
+    {
+      "name": "Marca",
+      "kind": "custom",
+      "refersTo": "brand",
+      "description": "Enlace de inicio con la araña centrada sobre las letras de KUMO.",
+      "html": "<a class=\"ds-brand\" href=\"#catalogo\" aria-label=\"KUMO, inicio\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 280 280\" version=\"1.1\"> <path d=\"M 94.534 9.156 C 82.584 16.656, 58.360 43.783, 55.872 52.449 L 55.025 55.398 57.143 57.652 L 59.260 59.905 58.537 76.822 L 57.814 93.739 59.432 96.869 C 60.323 98.591, 61.455 100, 61.949 100 C 62.443 100, 64.119 101.068, 65.673 102.374 C 67.500 103.908, 70.446 104.998, 74 105.454 C 78.115 105.982, 81.833 107.554, 88.765 111.700 C 93.861 114.747, 98.267 117.623, 98.556 118.091 C 99.859 120.200, 93.539 120.177, 88.419 118.055 C 84.675 116.503, 79.913 115.635, 72.581 115.168 L 62.097 114.500 52.642 105.250 C 43.275 96.085, 41.436 94.964, 39.293 97.107 C 38.483 97.917, 37.882 97.648, 37.057 96.107 C 36.437 94.948, 35.273 94, 34.471 94 C 33.669 94, 31.620 92.088, 29.918 89.750 L 26.824 85.500 27.480 81.500 C 28.179 77.229, 30.033 53.790, 30.324 45.520 L 30.500 40.540 28.853 40.216 C 27.682 39.986, 26.688 41.279, 25.412 44.697 C 24.425 47.338, 23.047 50.406, 22.349 51.513 C 21.651 52.620, 20.561 55.948, 19.926 58.909 C 19.291 61.869, 17.933 66.138, 16.908 68.396 C 15.883 70.653, 15.034 74.202, 15.022 76.282 C 15.010 78.362, 14.325 81.680, 13.500 83.654 C 12.675 85.629, 12 88.109, 12 89.166 C 12 90.284, 15.975 94.926, 21.500 100.259 C 26.725 105.302, 31 109.937, 31 110.559 C 31 111.181, 31.860 112.468, 32.910 113.419 C 33.961 114.369, 35.094 116.239, 35.429 117.574 C 35.764 118.908, 36.411 120, 36.866 120 C 37.321 120, 39.301 121.463, 41.267 123.250 C 43.232 125.038, 46.317 127.622, 48.121 128.993 L 51.403 131.485 55.951 131.035 C 76.302 129.019, 98.161 133.239, 93.179 138.221 C 92.581 138.819, 87.234 139.702, 81.296 140.184 C 66.135 141.415, 63.131 141.462, 57.844 140.554 L 53.189 139.754 48.991 143.127 C 41.701 148.984, 37.323 153.402, 35.738 156.500 C 34.372 159.172, 31.315 162.402, 20.327 172.784 C 18.582 174.433, 16.781 175.944, 16.325 176.141 C 15.869 176.338, 13.288 179.107, 10.590 182.292 L 5.685 188.085 6.913 189.292 L 8.142 190.500 10.111 188.090 C 12.913 184.660, 14.111 186.419, 14.973 195.229 C 15.371 199.286, 16.405 203.707, 17.271 205.053 C 18.138 206.399, 19.321 210.116, 19.901 213.314 C 20.481 216.512, 21.815 220.221, 22.865 221.555 C 23.915 222.890, 25.075 225.585, 25.442 227.544 C 26.148 231.306, 28.395 233.005, 30.233 231.167 C 31.032 230.368, 31.017 227.803, 30.179 221.784 C 29.545 217.228, 28.908 206.811, 28.763 198.635 L 28.500 183.770 33 179.887 C 35.475 177.751, 38.934 175.733, 40.686 175.403 C 42.878 174.989, 46.775 172.030, 53.186 165.910 C 63.638 155.931, 63.234 156.087, 79.500 155.737 L 90.500 155.500 90.500 156.916 C 90.500 159.131, 78.156 166.256, 75.481 165.585 C 74.061 165.228, 72.299 165.764, 70.668 167.047 C 69.252 168.160, 66.735 169.545, 65.074 170.124 C 63.413 170.703, 61.120 172.688, 59.978 174.535 L 57.903 177.893 58.598 194.358 L 59.294 210.823 56.652 213.271 L 54.011 215.719 55.380 220.267 C 56.133 222.769, 57.254 225.419, 57.871 226.158 C 58.488 226.896, 61 230.200, 63.453 233.500 C 72.800 246.074, 92.569 264.522, 98.750 266.437 C 99.987 266.821, 101 267.554, 101 268.067 C 101 268.580, 101.900 269, 103 269 C 104.100 269, 105 268.798, 105 268.550 C 105 267.550, 98.797 259, 95.792 255.858 C 91.640 251.516, 88.586 247.421, 86.020 242.750 C 84.887 240.688, 83.600 239, 83.160 239 C 82.142 239, 76.352 225.572, 75.471 221.166 L 74.804 217.831 76.902 215.877 C 79.437 213.515, 79.439 213.455, 77.298 198.769 L 75.589 187.039 78.481 184.019 C 80.072 182.359, 81.887 181, 82.513 181 C 83.139 181, 84.708 179.875, 86 178.500 C 87.292 177.125, 88.911 176, 89.598 176 C 90.285 176, 92.184 174.875, 93.818 173.500 C 95.452 172.125, 97.460 171, 98.280 171 L 99.771 171 99.639 177.250 C 99.537 182.123, 99.993 184.271, 101.712 187 C 102.924 188.925, 104.543 191.850, 105.310 193.500 C 109.573 202.678, 116.209 209.057, 123.500 210.988 C 129.922 212.688, 133.696 214.577, 137.785 218.139 C 139.591 219.712, 141.557 221, 142.152 221 C 142.748 221, 145.040 219.196, 147.245 216.990 C 151.228 213.008, 162.210 207, 165.508 207 C 168.104 207, 174.541 199.478, 179.628 190.500 L 184.161 182.500 183.671 179 C 183.401 177.075, 183.028 174.600, 182.840 173.500 L 182.500 171.500 185.432 171.166 C 187.520 170.928, 188.830 171.449, 189.979 172.973 C 190.867 174.150, 192.521 175.650, 193.654 176.307 C 206.024 183.473, 206.348 184.019, 206.120 197.291 L 205.928 208.500 207.964 212.461 C 210.380 217.161, 210.560 220.894, 208.499 223.559 C 207.674 224.626, 206.100 227.300, 205.001 229.500 C 203.902 231.700, 201.654 235.525, 200.006 238 C 198.357 240.475, 196.426 243.716, 195.715 245.203 C 195.003 246.689, 193.390 248.939, 192.130 250.203 C 185.091 257.264, 180 263.227, 180 264.409 C 180 265.150, 179.306 266.331, 178.458 267.035 C 177.609 267.739, 177.298 268.698, 177.765 269.165 C 178.693 270.093, 189.023 264.883, 191.013 262.484 C 191.691 261.668, 192.771 261, 193.414 261 C 196.853 261, 223.611 230.100, 227.005 222.209 L 229.231 217.035 227.410 212.768 L 225.589 208.500 225.544 192.963 L 225.500 177.426 223 174.287 C 221.625 172.560, 219.295 170.623, 217.822 169.982 C 216.349 169.341, 214.900 168.183, 214.603 167.408 C 214.267 166.532, 212.597 166, 210.180 166 C 206.115 166, 198.004 162.323, 194.500 158.892 L 192.500 156.934 194 155.946 C 195.754 154.791, 213.887 155.664, 218.680 157.134 C 220.649 157.738, 224.870 161.324, 229.766 166.554 C 234.115 171.199, 238.259 175, 238.976 175 C 239.693 175, 240.859 174.212, 241.568 173.250 L 242.857 171.500 243.608 173.440 C 244.075 174.645, 243.913 175.529, 243.180 175.773 C 241.783 176.239, 241.579 179, 242.941 179 C 243.459 179, 244.160 178.550, 244.500 178 C 245.605 176.213, 248.092 176.938, 251.070 179.916 C 255.134 183.980, 256.263 187.392, 255.022 191.859 C 254.466 193.862, 254.007 198.875, 254.002 203 C 253.997 207.125, 253.336 214.541, 252.535 219.480 C 250.512 231.940, 251.851 236.447, 255.659 230 C 256.634 228.350, 257.730 227, 258.094 227 C 258.931 227, 260.671 222.528, 261.540 218.146 C 261.906 216.301, 263.006 212.926, 263.984 210.646 C 264.963 208.366, 266.061 203.404, 266.423 199.619 C 266.786 195.835, 267.739 191.167, 268.541 189.247 C 270.993 183.379, 270.431 181.728, 263.489 174.386 C 259.908 170.599, 255.641 165.209, 254.007 162.409 C 250.778 156.877, 241.757 148.027, 234.236 143.012 L 229.500 139.854 225.500 140.614 C 216.944 142.239, 193.758 140.442, 190.667 137.914 C 187.917 135.665, 188.911 134.647, 195.831 132.621 C 203.565 130.356, 217.710 129.491, 223.661 130.919 C 229.265 132.263, 233.445 131.237, 235.745 127.953 C 236.498 126.879, 237.573 126, 238.136 126 C 239.785 126, 247.247 117.963, 251.237 111.888 C 254.616 106.744, 266.297 95, 268.035 95 C 269.125 95, 272 88.530, 272 86.077 C 272 84.911, 270.874 82.255, 269.497 80.175 C 267.813 77.630, 266.702 74.066, 266.101 69.276 C 265.609 65.362, 264.501 60.886, 263.638 59.330 C 262.775 57.773, 261.626 54.765, 261.086 52.645 C 260.145 48.952, 254.186 39.080, 252.867 39.026 C 251.506 38.970, 251.185 43.460, 252.130 49.326 C 253.233 56.173, 255.191 77.162, 255.345 83.785 L 255.445 88.070 252.472 90.528 C 250.838 91.881, 246.575 94.447, 243 96.231 C 238.724 98.365, 233.933 102.042, 229 106.976 L 221.500 114.476 211.462 115.117 C 204.456 115.564, 200.017 116.398, 196.767 117.878 C 191.824 120.130, 188.377 120.525, 186.122 119.096 C 184.561 118.108, 185.445 116, 187.422 116 C 188.138 116, 190.424 114.650, 192.500 113 C 194.576 111.350, 196.740 110, 197.309 110 C 197.877 110, 199.119 109.297, 200.068 108.439 C 201.017 107.580, 204.451 106.502, 207.699 106.043 C 213.034 105.288, 216.368 103.729, 223.500 98.654 L 225.500 97.230 225.537 80.865 L 225.574 64.500 227.359 59.276 L 229.144 54.052 227.351 50.776 C 222.150 41.272, 217.488 35.378, 206.442 24.340 C 199.749 17.652, 192.442 11.246, 190.204 10.104 C 187.966 8.963, 185.854 7.572, 185.509 7.014 C 184.458 5.313, 180 5.804, 180 7.620 C 180 8.512, 183.488 13.451, 187.750 18.596 C 197.806 30.735, 200 33.622, 200 34.714 C 200 35.208, 201.125 37.136, 202.500 39 C 203.875 40.864, 205 43.735, 205 45.380 C 205 47.088, 205.946 49.378, 207.206 50.720 L 209.413 53.068 207.983 56.284 C 206.630 59.325, 206.242 71.613, 207.134 83.134 L 207.455 87.269 203.250 91 C 200.714 93.251, 197.600 94.966, 195.399 95.323 C 193.393 95.648, 191.020 96.574, 190.126 97.379 C 189.232 98.185, 187.267 99.152, 185.759 99.528 C 181.937 100.482, 181.353 98.251, 183.913 92.464 C 186.158 87.387, 185.904 83.877, 183.044 80.500 C 182.113 79.400, 179.731 76.025, 177.752 73 C 170.759 62.310, 160.135 52.967, 156.543 54.345 C 154.664 55.066, 155.228 58.722, 157.498 60.535 C 158.210 61.104, 159.531 63.129, 160.432 65.035 C 161.333 66.941, 163.162 70.300, 164.496 72.500 C 170.189 81.890, 170.367 82.405, 170.327 89.319 L 170.287 96.139 168.135 98.819 C 166.951 100.294, 165.547 102.513, 165.016 103.750 C 163.922 106.298, 161.800 106.669, 160.093 104.612 C 159.223 103.564, 159.224 102.602, 160.096 100.688 C 161.416 97.791, 160.558 91.456, 158.686 90.277 C 158.007 89.850, 156.665 88.263, 155.703 86.750 C 154.741 85.238, 153.305 84, 152.512 84 C 150.392 84, 148.932 87.410, 149.607 90.786 L 150.197 93.737 141.615 93.800 C 136.751 93.836, 132.759 93.418, 132.399 92.836 C 132.050 92.271, 132.327 90.758, 133.015 89.472 C 133.703 88.187, 133.989 86.414, 133.651 85.532 L 133.036 83.930 130.035 85.482 C 125.721 87.713, 123.588 92.377, 123.709 99.318 C 123.782 103.479, 123.409 105.290, 122.398 105.678 C 120.191 106.524, 116 103.245, 116 100.671 C 116 99.416, 114.840 96.839, 113.422 94.944 L 110.844 91.500 111.291 87.325 C 111.537 85.028, 112.697 81.930, 113.869 80.440 C 115.041 78.950, 116 76.732, 116 75.511 C 116 74.291, 117.090 72.116, 118.422 70.678 C 119.755 69.241, 121.166 67.037, 121.559 65.782 C 122.234 63.625, 125.185 59.435, 128.505 55.916 C 130.219 54.100, 130.429 52.383, 129.043 51.526 C 128.087 50.936, 118.553 55.813, 114.201 59.118 C 111.066 61.500, 108.312 65.788, 102.640 77.122 L 97.825 86.744 99.320 92.616 C 100.143 95.846, 100.606 98.829, 100.349 99.244 C 99.552 100.534, 96.308 100.076, 94.990 98.488 C 94.300 97.657, 91.883 96.072, 89.618 94.965 C 81.257 90.881, 77.161 87.900, 76.234 85.224 C 75.592 83.371, 75.788 79.066, 76.846 71.761 L 78.401 61.022 76.309 59.073 L 74.216 57.123 75.233 52.312 C 76.091 48.252, 81.672 37.619, 87.931 28.118 C 88.794 26.807, 89.966 25.007, 90.536 24.118 C 91.105 23.228, 93.296 20.700, 95.403 18.500 C 105.753 7.694, 105.262 2.421, 94.534 9.156 M 116.723 166.697 C 116.470 167.139, 115.954 169.211, 115.576 171.303 C 115.199 173.394, 114.239 175.355, 113.445 175.660 C 111.583 176.374, 111.577 180.404, 113.436 181.947 C 114.225 182.602, 115.168 184.488, 115.530 186.137 C 116.211 189.239, 118.515 190.927, 119.961 189.383 C 120.416 188.897, 120.145 186.042, 119.360 183.038 C 118.271 178.870, 118.196 176.942, 119.043 174.896 C 120.366 171.702, 119.968 166.808, 118.342 166.274 C 117.705 166.065, 116.976 166.256, 116.723 166.697\" stroke=\"none\" fill=\"black\" fill-rule=\"evenodd\"/> </svg><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 630 155\" version=\"1.1\"> <path d=\"M 231.500 5.941 L 229.500 6.702 229.807 51.601 L 230.114 96.500 226.748 102 C 224.652 105.424, 221.357 108.916, 218.020 111.250 L 212.658 115 206.079 114.985 C 202.149 114.976, 198.493 114.383, 197 113.512 C 195.625 112.710, 193.144 111.405, 191.486 110.612 C 186.270 108.117, 182.163 101.905, 180.498 93.991 C 178.751 85.684, 178.458 45.699, 179.992 24.737 C 180.506 17.717, 180.572 11.016, 180.139 9.845 L 179.351 7.717 161.246 7.338 L 143.141 6.960 141.571 9.203 L 140 11.445 140 54.012 L 140 96.580 141.607 102.540 C 142.492 105.818, 143.563 109.934, 143.988 111.688 C 147.774 127.297, 165.010 142.488, 183.765 146.744 C 198.889 150.177, 230.649 148.144, 236.065 143.397 C 236.926 142.642, 239.099 141.513, 240.895 140.887 C 242.691 140.261, 245.159 138.792, 246.379 137.624 C 247.599 136.456, 250.150 134.095, 252.048 132.379 C 258.215 126.802, 266 116, 266 113.019 C 266 112.167, 266.962 109.677, 268.137 107.485 L 270.274 103.500 271.088 68.500 C 271.535 49.250, 272.365 30.575, 272.931 27 C 274.542 16.822, 274.301 8.495, 272.348 6.872 C 271.095 5.831, 266.204 5.461, 252.098 5.340 C 241.869 5.252, 232.600 5.523, 231.500 5.941 M 296.500 5.867 L 294.500 6.702 294.765 47.101 C 295.003 83.448, 293.915 125.863, 292.389 139.666 L 291.818 144.832 293.967 145.983 C 296.576 147.379, 328.802 146.298, 330.750 144.749 C 331.704 143.990, 332 135.983, 332 110.878 C 332 92.795, 332.284 78, 332.632 78 C 333.783 78, 340 85.118, 340 86.436 C 340 87.148, 340.837 88.803, 341.861 90.115 C 342.884 91.427, 345.621 96.100, 347.942 100.500 C 350.263 104.900, 352.732 109.175, 353.429 110 C 354.126 110.825, 354.989 112.175, 355.348 113 C 355.706 113.825, 357.567 116.525, 359.482 119 C 361.398 121.475, 363.851 125.127, 364.934 127.115 C 366.353 129.721, 367.789 130.908, 370.077 131.365 C 374.453 132.241, 387.238 132.136, 388.690 131.213 C 390.414 130.117, 394.557 123.791, 398.555 116.150 C 400.469 112.492, 403.367 107.250, 404.994 104.500 C 406.622 101.750, 408.692 98.150, 409.594 96.500 C 410.496 94.850, 412.023 92.600, 412.988 91.500 C 413.952 90.400, 415.366 88.150, 416.130 86.500 C 416.944 84.741, 418.428 83.370, 419.717 83.186 L 421.915 82.872 422.208 113.018 L 422.500 143.163 424.441 144.582 C 427.229 146.619, 458.223 146.641, 459.911 144.607 C 460.767 143.576, 460.994 125.672, 460.784 75.656 L 460.500 8.099 459.237 6.837 C 458.364 5.963, 453.041 5.449, 441.949 5.167 L 425.924 4.759 423.922 6.571 C 422.820 7.568, 420.611 11.124, 419.012 14.475 C 417.413 17.825, 414.891 22.352, 413.407 24.533 C 411.923 26.715, 410.304 29.962, 409.808 31.750 C 409.312 33.538, 408.461 35, 407.917 35 C 407.374 35, 406.025 36.913, 404.920 39.250 C 402.985 43.343, 398.694 51.339, 396.200 55.500 C 395.540 56.600, 394.558 58.625, 394.018 60 C 391.818 65.594, 379.909 82.970, 378.263 82.987 C 377.070 83, 372.524 76.621, 371.269 73.174 C 370.934 72.253, 369.611 70.228, 368.330 68.673 C 367.048 67.119, 366 65.007, 366 63.980 C 366 62.953, 365.133 61.506, 364.073 60.764 C 363.013 60.021, 361.576 58.083, 360.879 56.457 C 360.183 54.831, 358.984 52.744, 358.214 51.819 C 357.445 50.895, 356.069 48.783, 355.157 47.127 C 349.535 36.912, 343.582 26.959, 341.027 23.500 C 339.401 21.300, 337.167 17.853, 336.061 15.839 C 334.955 13.826, 332.681 10.679, 331.006 8.846 L 327.962 5.513 313.231 5.272 C 305.129 5.140, 297.600 5.408, 296.500 5.867 M 536 5.933 C 534.625 6.393, 532.150 7.493, 530.500 8.378 C 528.850 9.264, 526.575 9.990, 525.444 9.994 C 524.314 9.997, 521.864 11.125, 520 12.500 C 518.136 13.875, 515.871 15, 514.967 15 C 510.761 15, 490 34.544, 490 38.503 C 490 39.156, 489.100 40.505, 488 41.500 C 486.900 42.495, 486 43.848, 486 44.506 C 486 45.164, 484.856 47.853, 483.458 50.482 C 479.887 57.199, 478.327 72.947, 479.825 87.155 C 480.859 96.952, 481.742 99.789, 486.624 109 C 487.353 110.375, 488.825 113.300, 489.895 115.500 C 492.472 120.800, 500.189 128.832, 507 133.303 C 510.025 135.289, 513.625 137.770, 515 138.816 C 516.375 139.863, 518.625 141.062, 520 141.482 C 521.375 141.901, 523.087 142.715, 523.804 143.290 C 526.389 145.361, 541.739 148.174, 553.259 148.687 C 561.897 149.072, 566.806 148.800, 571.759 147.663 C 575.466 146.811, 580.151 145.850, 582.169 145.527 C 585.715 144.959, 592.754 141.708, 600 137.291 C 612.128 129.897, 622.943 117.889, 625.993 108.433 C 628.990 99.138, 629.483 100.991, 630.030 123.594 C 630.321 135.642, 630.555 114, 630.550 75.500 C 630.545 37, 630.411 15.288, 630.251 27.250 C 630.092 39.213, 629.574 49, 629.102 49 C 628.261 49, 626.796 45.836, 625.470 41.156 C 623.452 34.034, 611.941 21.184, 604.855 18.141 C 601.910 16.877, 596.800 14.515, 593.500 12.893 C 590.200 11.271, 586.653 9.956, 585.618 9.972 C 584.583 9.987, 582.108 8.988, 580.118 7.750 L 576.500 5.500 557.500 5.298 C 547.050 5.187, 537.375 5.473, 536 5.933 M 106 6.945 L 87.500 7.500 84.500 9.477 C 82.850 10.564, 81.275 11.753, 81 12.118 C 80.725 12.484, 73.031 20.594, 63.903 30.141 C 54.775 39.689, 45.325 49.811, 42.903 52.636 C 38.766 57.461, 35.297 60, 32.839 60 C 32.100 60, 31.909 52.598, 32.220 35.924 L 32.668 11.848 30.762 9.424 L 28.855 7 14.927 7 L 1 7 1 76.500 L 1 146 15.300 146 C 25.089 146, 29.979 145.621, 30.800 144.800 C 31.631 143.969, 32 138.778, 32 127.901 L 32 112.203 39.099 104.601 C 43.003 100.421, 46.784 97, 47.500 97 C 48.834 97, 55.990 104.977, 61.853 113 C 63.661 115.475, 67.472 120.670, 70.321 124.544 C 73.169 128.418, 76.400 132.882, 77.500 134.465 C 78.600 136.048, 81.245 139.291, 83.377 141.672 L 87.255 146 97.877 146.009 C 103.720 146.014, 113.664 146.660, 119.975 147.445 C 137.051 149.567, 137.441 148.393, 125.246 131.603 C 124.007 129.896, 121.915 126.925, 120.597 125 C 119.280 123.075, 116.469 119.639, 114.351 117.364 C 112.233 115.089, 108.475 110.842, 106 107.925 C 103.525 105.009, 100.375 101.380, 99 99.860 C 97.625 98.341, 95.150 95.254, 93.500 93 C 91.850 90.746, 89.375 87.612, 88 86.034 C 86.625 84.456, 84.375 81.522, 83 79.514 C 81.625 77.505, 79.487 74.591, 78.250 73.037 C 77.012 71.483, 76 69.258, 76 68.093 C 76 66.735, 80.763 61.012, 89.250 52.170 C 96.538 44.578, 105.025 35.696, 108.111 32.433 C 111.197 29.170, 115.472 24.913, 117.611 22.973 C 123.620 17.524, 131.078 8.736, 130.693 7.559 C 130.271 6.272, 129.264 6.247, 106 6.945 M 552 39.025 C 550.625 39.502, 547.655 40.366, 545.400 40.944 C 538.786 42.641, 530.947 50.558, 525.568 60.973 L 521 69.818 521 79.437 L 521 89.057 523.916 94.779 C 527.125 101.073, 535.086 109.378, 539 110.512 C 540.375 110.911, 542.334 111.971, 543.353 112.868 C 544.732 114.083, 547.750 114.588, 555.159 114.845 L 565.113 115.191 569.035 112.595 C 571.192 111.168, 573.229 110, 573.560 110 C 573.892 110, 576.144 108.377, 578.564 106.394 C 590.513 96.602, 594.199 84.041, 590.623 65.292 C 589.307 58.389, 588.639 57.135, 582.163 49.388 C 579.160 45.796, 572.023 41.879, 564.868 39.896 C 557.411 37.830, 555.767 37.718, 552 39.025\" stroke=\"none\" fill=\"black\" fill-rule=\"evenodd\"/> </svg></a>",
+      "css": ".ds-brand{box-sizing:border-box;font:400 16px/1.4 var(--font-text,\"Archivo Variable\",sans-serif);background:none;color:var(--p-ink,#000);border:0;border-radius:0;padding:0;cursor:pointer;transition:transform 150ms var(--ease,cubic-bezier(.23,1,.32,1)),background-color 160ms ease}.ds-brand:focus-visible{outline:2px solid var(--p-ink,#000);outline-offset:3px}.ds-brand:active:not(:disabled){transform:scale(.97)}.ds-brand{display:grid;justify-items:center;width:87px;gap:2px}.ds-brand:hover{color:var(--p-ink,#000)}.ds-brand svg{display:block;width:100%;height:auto}.ds-brand svg:first-child{width:51%}@media(prefers-reduced-motion:reduce){.ds-brand,.ds-brand:active,.ds-brand svg,.ds-brand span{transition:none!important;transform:none!important;animation:none!important}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "KUMO en blanco y negro",
+    "overview": "La araña desciende por un hilo y se posa sobre las letras de KUMO. Al abrirse el fondo blanco, la marca queda centrada en la cabecera.\n\nLas fotografías ocupan todo el ancho de cada columna. El nombre de la prenda y el color se leen debajo, siempre sobre blanco.",
+    "keyCharacteristics": [
+      "Fotos monocromas de borde recto.",
+      "Títulos compactos en mayúsculas.",
+      "Acciones principales en negro con texto blanco."
+    ],
+    "rules": [],
+    "dos": [
+      "Conserva el foco visible de 2 px con 3 px de separación en los botones.",
+      "Mantén el botón de añadir como control independiente del botón que abre la ficha."
+    ],
+    "donts": [
+      "Evita reproducir la entrada cuando se solicita movimiento reducido.",
+      "Evita colocar el nombre de la prenda sobre la fotografía."
+    ]
+  }
+}

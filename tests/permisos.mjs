@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+// PostgreSQL aislado. Solo se simulan los esquemas de Auth y Storage que suministra Supabase.
+const db = new PGlite();
+const admin = '6d584563-2b63-44fb-96d2-53ff696e2ffe';
+const regular = '11111111-1111-4111-8111-111111111111';
+const garment = '22222222-2222-4222-8222-222222222222';
+const insert = `insert into public.kumo_prendas (id,nombre,categoria,descripcion,colores,tallas)
+  values ('${garment}','Prueba','Camisetas','Detalle',array['Crema'],array['M'])`;
+const upload = `insert into storage.objects values ('kumo-prendas','${garment}/0.webp')`;
+const denied = sql => assert.rejects(db.exec(sql), { code: '42501' });
+const asUser = id => db.exec(`reset role; set role authenticated; set request.jwt.claim.sub = '${id}';`);
+const hasRole = async () => (await db.query('select public.kumo_es_admin() as permitido')).rows[0].permitido;
+try {
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth; create schema storage;
+    create table auth.users (id uuid primary key);
+    insert into auth.users values ('${admin}'), ('${regular}');
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+    $$;
+    create table storage.buckets (id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects (bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema storage,auth to anon,authenticated;
+    grant all on storage.objects to anon,authenticated;
+    create policy general on storage.objects for all to anon,authenticated using(true) with check(true);
+  `);
+  await db.exec(await readFile('supabase/kumo.sql','utf8'));
+  await db.exec('set role anon');
+  await denied(insert);
+  await denied(upload);
+  await denied('select * from public.kumo_roles');
+  await asUser(regular);
+  assert.equal(await hasRole(),false);
+  assert.equal((await db.query('select * from public.kumo_roles')).rows.length, 0);
+  await denied(`insert into public.kumo_roles values ('${regular}','administrador')`);
+  await denied("update public.kumo_roles set rol='administrador'");
+  await denied(insert);
+  await denied(upload);
+  await db.exec("insert into storage.objects values ('otro','foto.png')");
+  await asUser(admin);
+  assert.equal(await hasRole(), true);
+  await denied("update public.kumo_roles set rol='usuario'");
+  await denied(upload.replace('0.webp','0.svg'));
+  await db.exec(upload);
+  await db.exec("delete from storage.objects where bucket_id='kumo-prendas'");
+  assert.equal((await db.query("select * from storage.objects where bucket_id='kumo-prendas'")).rows.length,0);
+  await db.exec(upload);
+  await db.exec(insert);
+  await denied("update public.kumo_prendas set nombre='Cambio'");
+  await db.exec('reset role');
+  const migration = await readFile('supabase/migrations/20261218_gestion_prendas.sql','utf8');
+  await db.exec(migration);
+  await db.exec(migration);
+  await asUser(admin);
+  const edit = `update public.kumo_prendas set precio=22.50, colores=array['Azul'],
+    variantes='[{"id":"azul","hex":"#0055aa","foto":"${garment}/0.webp"}]',revision=2 where revision=1 returning precio`;
+  assert.equal((await db.query(edit)).rows[0].precio, "22.50");
+  assert.equal((await db.query(edit)).rows.length, 0);
+  await assert.rejects(db.exec('update public.kumo_prendas set precio=-5'),{code:'23514'});
+  await denied("update public.kumo_prendas set original='web'");
+  await db.exec(`insert into public.kumo_prendas(id,nombre,categoria,descripcion,colores,tallas,precio,original,variantes)
+    values ('${regular}','Core','Sudaderas','Detalle',array['Blanco'],'{}',19.99,'core','[{"id":"core"}]')`);
+  await db.exec('reset role; set role anon');
+  await denied(edit);
+  assert.equal((await db.query("select precio from public.kumo_prendas where original='core'")).rows[0].precio,'19.99');
+  await asUser(regular);
+  assert.equal((await db.query("update public.kumo_prendas set precio=1 returning id")).rows.length,0);
+  await asUser(admin);
+  await denied("delete from public.kumo_prendas");
+  await assert.rejects(db.exec(insert.replace(garment,regular).replace("'M'","'XXL'")), {code:"23514"});
+  await db.exec("delete from storage.objects where bucket_id='kumo-prendas'");
+  assert.equal((await db.query("select * from storage.objects where bucket_id='kumo-prendas'")).rows.length,1);
+  await db.exec("reset role; set role anon");
+  assert.equal((await db.query("select * from public.kumo_prendas")).rows.length,2);
+  await asUser(regular);
+  assert.equal((await db.query("select * from public.kumo_prendas")).rows.length,2);
+  await db.exec("update storage.objects set name='cambio' where bucket_id='kumo-prendas'");
+  await db.exec("delete from storage.objects where bucket_id='kumo-prendas'");
+  await asUser(admin);
+  assert.equal((await db.query("select name from storage.objects where bucket_id='kumo-prendas'")).rows[0].name,garment+'/0.webp');
+  await db.exec("reset role; delete from public.kumo_roles; set role authenticated");
+  assert.equal(await hasRole(),false);
+  assert.equal((await db.query("update public.kumo_prendas set precio=1 returning id")).rows.length,0);
+  await denied(insert.replace(garment,regular));
+  await denied(upload);
+  console.log('Permisos verificados en PostgreSQL local. Visitante, usuario, administrador y revocación.');
+} finally {
+  await db.close();
+}
