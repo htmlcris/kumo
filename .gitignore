@@ -1,6 +1,8 @@
 node_modules/
 .next/
 out/
+.kumo-test/
+.playwright-cli/
 .taste-skill/
 *.tsbuildinfo
 next-env.d.ts

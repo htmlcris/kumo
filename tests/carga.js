@@ -10,10 +10,11 @@ async page => {
     if (!ok) throw Error(message);
     checks.push(message);
   }
-  let fail, retry, images;
+  let fail, retry, images, showBack;
   const first = new Promise(resolve => { fail = resolve; });
   const second = new Promise(resolve => { retry = resolve; });
   const photos = new Promise(resolve => { images = resolve; });
+  const backPhoto = new Promise(resolve => { showBack = resolve; });
   let attempts = 0;
   await page.route("**/*", async route => {
     const req = route.request();
@@ -31,11 +32,17 @@ async page => {
       await second;
       return route.fulfill({headers, json:Array.from({length:8},(_,i)=>({
         id:"carga-"+i,nombre:"Camiseta "+i,categoria:"Camisetas",colores:["Negro"],tallas:["M"],
-        precio:20,descripcion:"Camiseta de prueba"
+        precio:20,descripcion:"Camiseta de prueba",
+        variantes:[{id:"v-"+i,foto:i+"/frente.webp",extras:i<3?[i+"/espalda.webp"]:[],
+          contraportada:i===1?null:i===2?8:undefined}]
       }))});
     }
     if (url.pathname.startsWith("/storage/v1/object/public/")) {
       await photos;
+      if (url.pathname.endsWith("/espalda.webp")) {
+        await backPhoto;
+        return route.fulfill({path:"public/prendas/web-360.webp",contentType:"image/webp",headers});
+      }
       return route.fulfill({path:"public/prendas/spider-360.webp",contentType:"image/webp",headers});
     }
     return route.abort();
@@ -80,8 +87,33 @@ async page => {
     check(await cover.locator("img").evaluate(img=>img.complete && img.naturalWidth>0),"Foto visible");
     const after = await geometry("picture.product-image");
     check(before.every((box,i)=>box.every((v,j)=>Math.abs(v-after[i][j])<=1)),"Misma posición y tamaño al mostrar las fotos");
+    const card=page.locator(".products .product").first();
+    const back=card.locator(".cover-back");
+    check(await page.locator(".cover-back").count()===1,"Omitir las contraportadas desactivadas o fuera de la galería");
+    check(await page.getByRole("button",{name:"Elegir talla de Camiseta 0, negro",exact:true}).count()===1,
+      "Identificar el color de la portada al elegir talla");
+    if (mobile) {
+      check(!await back.isVisible(),"La vista trasera no interfiere con el tacto");
+      await card.tap();
+      check(await page.getByRole("dialog").isVisible(),"Un toque abre la ficha");
+    } else {
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await card.hover();
+      check(await back.evaluate(img=>getComputedStyle(img).opacity==="0"),"Portada mientras llega el reverso");
+      showBack();
+      const opacity = value => page.waitForFunction(v=>getComputedStyle(document.querySelector(".cover-back")).opacity===v,value,{timeout:3500});
+      await opacity("1");
+      check((await back.getAttribute("src")).endsWith("/espalda.webp"),"Segunda foto al pasar el ratón");
+      await page.mouse.move(0,0);
+      await opacity("0");
+      check(await cover.locator("img").evaluate(el=>getComputedStyle(el).opacity==="1"),"Portada al retirar el ratón");
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await card.hover();
+      await opacity("1");
+      check(await back.evaluate(img=>getComputedStyle(img).transform==="none" && !img.getAnimations().length),"Cambio sin movimiento");
+    }
     return {mode,checks};
   } finally {
-    fail(); retry(); images();
+    fail(); retry(); images(); showBack();
   }
 }

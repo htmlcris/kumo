@@ -42,6 +42,7 @@ export type Variant = {
   color: Color;
   hex?: string;
   gallery?: Photo[];
+  backIndex?: number | null;
   model?: ModelPhoto;
 };
 export type Product = {
@@ -67,6 +68,12 @@ export function descriptionForDuplicate(products: Product[], item: Product, vari
 
 export const galleryOf = (v: Variant): Photo[] =>
   v.gallery ?? [{ path: null, src: "/prendas/" + v.id + ".webp" }];
+// La posición 0 es la portada. Sin selección se conserva el efecto original,
+// mientras que null lo desactiva expresamente para este color.
+export function backIndexOf(index: Variant["backIndex"], count: number, singleColor: boolean) {
+  if (index === undefined) return singleColor && count === 2 ? 1 : null;
+  return index !== null && Number.isInteger(index) && index > 0 && index < count ? index : null;
+}
 export const thumbnail = (v: Variant) => v.gallery?.[0].path
   ? v.gallery[0].src : "/prendas/" + v.id + "-360.webp";
 

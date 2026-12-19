@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Check, ImagePlus, Pencil, Plus, Search, Trash2, UserRound, X } from "lucide-react";
-import { categories, colors, descriptionForDuplicate, galleryOf, lineId, maxColors, maxPhotos, price, swatches, thumbnail, tone, type Photo, type Product, type Size, type Variant } from "./products";
+import { ArrowLeft, ArrowLeftRight, Check, ImagePlus, Pencil, Plus, Search, Trash2, UserRound, X } from "lucide-react";
+import { backIndexOf, categories, colors, descriptionForDuplicate, galleryOf, lineId, maxColors, maxPhotos, price, swatches, thumbnail, tone, type Photo, type Product, type Size, type Variant } from "./products";
 import { deleteGarment, loadStock, saveGarment, type DraftVariant, type Stock } from "./supabase";
 
 type Props = {
@@ -18,7 +18,7 @@ const sizeOptions: Size[] = ["S", "M", "L"];
 const isConflict = (err: unknown) => (err instanceof Error && err.message === "conflict") ||
   (!!err && typeof err === "object" && "code" in err && err.code === "23505");
 const draftVariant = (v: Variant): DraftVariant => ({
-  id: v.id, color: v.color, hex: tone(v), photos: galleryOf(v), model: v.model,
+  id: v.id, color: v.color, hex: tone(v), photos: galleryOf(v), backIndex: v.backIndex, model: v.model,
 });
 
 const imageTypes = ["image/png", "image/jpeg", "image/webp"];
@@ -36,16 +36,38 @@ function Preview({ photo }: { photo: Pick<Photo, "src"> | File }) {
   return src ? <Image unoptimized src={src} width={100} height={118} alt="" /> : null;
 }
 
-function ColorPhotos({ variant, change, remove }: {
-  variant: DraftVariant; change: (next: DraftVariant) => void; remove: () => void;
+function ColorPhotos({ variant, singleColor, change, remove }: {
+  variant: DraftVariant; singleColor: boolean; change: (next: DraftVariant) => void; remove: () => void;
 }) {
   const [error, setError] = useState("");
   const [modelError, setModelError] = useState("");
   const { photos, model } = variant;
+  const pair = photos.length === 2;
+  const back = backIndexOf(variant.backIndex, photos.length, singleColor);
   const label = variant.color || "personalizado";
-  function update(next: DraftVariant["photos"]) {
+  function update(next: DraftVariant["photos"], backIndex = variant.backIndex) {
     setError("");
-    change({ ...variant, photos: next });
+    change({ ...variant, photos: next, backIndex });
+  }
+  function makeCover(index: number) {
+    if (!index) return;
+    if (index === back) {
+      const swapped = [...photos];
+      [swapped[0], swapped[index]] = [swapped[index], swapped[0]];
+      return update(swapped, index);
+    }
+    const next = [photos[index], ...photos.filter((_, i) => i !== index)];
+    update(next, back === null ? variant.backIndex : next.indexOf(photos[back]));
+  }
+  function removePhoto(index: number) {
+    const next = photos.filter((_, i) => i !== index);
+    if (back === null) return update(next);
+    if (index === 0 && back === 1 && next.length > 1) {
+      // Si queda otra foto, úsala de portada para conservar el reverso elegido.
+      [next[0], next[1]] = [next[1], next[0]];
+    }
+    const remaining = next.indexOf(photos[back]);
+    update(next, remaining > 0 ? remaining : null);
   }
   function append(files: File[]) {
     if (!files.length) return;
@@ -69,24 +91,41 @@ function ColorPhotos({ variant, change, remove }: {
           placeholder="Nombre del color" onChange={e => change({ ...variant, color: e.target.value })} />
         <button type="button" className="icon" aria-label={"Quitar color " + label} onClick={remove}><X /></button>
       </div>
-      {photos.length > 0 && <div className="photo-grid">
+      {photos.length > 0 && <div className={pair ? "photo-grid photo-pair" : "photo-grid"}>
         {photos.map((photo, i) => {
-          const others = photos.filter((_, index) => index !== i);
           const name = `foto ${i + 1} de ${label}`;
           return (
             <div className="photo-tile" key={photo instanceof File ? photo.name + i : photo.src}>
               <button type="button" className="make-cover" aria-pressed={i === 0}
                 aria-label={(i === 0 ? "Portada, " : "Usar como portada la ") + name}
-                onClick={() => { if (i) update([photo, ...others]); }}>
-                <Preview photo={photo} />
-                <span>{i === 0 ? <><Check /> Portada</> : "Usar portada"}</span>
+                onClick={() => makeCover(i)}>
+                <span className="photo-frame"><Preview photo={photo} /></span>
+                {(i === 0 || !pair) && <span className="cover-label">
+                  {i === 0 ? <><Check /> Portada</> : "Usar como portada"}
+                </span>}
               </button>
+              {i !== 0 && (
+                <button type="button" className="photo-action" aria-pressed={i === back}
+                  aria-label={i === back ? "Quitar contraportada de " + label : "Usar como contraportada la " + name}
+                  onClick={() => update(photos, i === back ? null : i)}>
+                  {i === back ? <Check /> : <Plus />} Contraportada
+                </button>
+              )}
               <button type="button" className="icon remove-photo" aria-label={"Quitar " + name}
-                onClick={() => update(others)}><X /></button>
+                onClick={() => removePhoto(i)}><X /></button>
             </div>
           );
         })}
+        {(pair || back !== null) && (
+          <button type="button" className="photo-action swap-photos" onClick={() => makeCover(back ?? 1)}
+            aria-label={back !== null ? "Intercambiar portada y contraportada de " + label : "Cambiar portada de " + label}>
+            <ArrowLeftRight /> {back !== null ? "Intercambiar portada y contraportada" : "Usar la segunda foto como portada"}
+          </button>
+        )}
       </div>}
+      {photos.length > 1 && <p className="photo-hint">{back !== null
+        ? "Al pasar el ratón se verá la contraportada. Pulsa su etiqueta para desactivar el efecto."
+        : "Marca una contraportada para mostrarla al pasar el ratón sobre la prenda."}</p>}
       {photos.length < maxPhotos && <label className="photo-picker">
         <ImagePlus /><span>Añadir fotos</span><small>{photos.length} / {maxPhotos}</small>
         <input type="file" accept={imageTypes.join(",")} multiple aria-label={"Foto " + label}
@@ -298,7 +337,7 @@ function Editor({ item, verify, published, deleted, back }: Omit<Props, "product
                 : "Actívalo para registrar unidades por color y talla."}</p>}
             </>}
         </section>
-        {selected.map(v => <ColorPhotos key={v.id} variant={v}
+        {selected.map(v => <ColorPhotos key={v.id} variant={v} singleColor={selected.length === 1}
           change={updated => setSelected(selected.map(s => s.id === v.id ? updated : s))}
           remove={() => setSelected(selected.filter(s => s.id !== v.id))} />)}
       </fieldset>

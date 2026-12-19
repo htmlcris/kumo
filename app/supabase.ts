@@ -21,6 +21,7 @@ type Garment = {
   eliminada?: boolean;
   variantes?: {
     id: string; hex: string; foto: string | null; extras?: (string | null)[];
+    contraportada?: number | null;
     modelo?: ModelPhoto["stored"] | "original" | null;
   }[] | null;
 };
@@ -48,7 +49,7 @@ function toProduct(row: Garment): Product {
         ? { stored, src: bucket!.getPublicUrl(stored.ruta).data.publicUrl, position: "center" }
         : stored === "original" || (stored === undefined && local?.color === color) ? local?.model : undefined;
       return {
-        id, color, hex: saved?.hex, model,
+        id, color, hex: saved?.hex, model, backIndex: saved?.contraportada,
         gallery: [path ?? null, ...saved?.extras ?? []].map(key => ({
           path: key,
           src: key ? bucket!.getPublicUrl(key).data.publicUrl : "/prendas/" + id + ".webp",
@@ -118,7 +119,7 @@ async function productImage(file: File, model: boolean) {
   return { blob, ancho: canvas.width, alto: canvas.height };
 }
 
-export type DraftVariant = Pick<Variant, "id" | "color" | "hex"> & {
+export type DraftVariant = Pick<Variant, "id" | "color" | "hex" | "backIndex"> & {
   photos: (Photo | File)[];
   model?: ModelPhoto | File;
 };
@@ -166,7 +167,10 @@ export async function saveGarment(previous: Product | null, draft: Draft, stock:
       }
       const modelo = variant.model instanceof File ? await upload(variant.model, true)
         : variant.model ? variant.model.stored ?? "original" : null;
-      variantes.push({ id: variant.id, hex: tone(variant), foto: paths[0], extras: paths.slice(1), modelo });
+      variantes.push({
+        id: variant.id, hex: tone(variant), foto: paths[0], extras: paths.slice(1),
+        contraportada: variant.backIndex, modelo,
+      });
     }
     const changes = { ...fields, colores: variants.map(v => v.color), variantes };
     const { data, error } = await supabase.rpc("kumo_guardar_prenda", {

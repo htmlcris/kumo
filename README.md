@@ -6,6 +6,8 @@ Catálogo unisex en Next.js y TypeScript. La vista inicial abre la cuadrícula d
 
 Usa Node.js 22 o posterior. Con `npm ci` instalas las dependencias y con `npm run dev` abres el servidor de desarrollo en [localhost:3000](http://localhost:3000/). Ejecuta `npm run check` para comprobar los tipos y `npm run build` para generar el sitio estático en `out/`.
 
+El servidor de desarrollo usa el puerto 3000 de forma explícita. Si ya está ocupado, la ejecución se detiene sin abrir otro puerto. Cierra el servidor con **Ctrl+C** en la terminal donde lo iniciaste. Cerrar la pestaña de la tienda solo cierra la página. Si necesitas otro puerto, usa `npm run dev -- --port 3005`.
+
 ## Activar Supabase
 
 1. Abre el proyecto de la tienda. En **Authentication → Users**, comprueba que el UID de tu cuenta sea `6d584563-2b63-44fb-96d2-53ff696e2ffe`. Debes poder acceder con correo y contraseña. Si tu cuenta tiene otro UID, cambia la asignación al final del script antes de ejecutarlo.
@@ -43,6 +45,10 @@ Elige hasta 24 colores entre los tonos de la paleta y los que crees con **Otro c
 
 Debajo de **Añadir fotos**, usa **Foto de modelo → Añadir** para subir una imagen opcional de la prenda puesta. Cada color tiene su propia foto para todas las tallas, además de las ocho imágenes de la galería. Se admiten los mismos formatos y tamaños. Se conservan las proporciones con un máximo de 1536 px en el lado largo. Puedes pulsar **Cambiar** o quitarla con la cruz y guardar. Las fotos originales del calentador también se pueden sustituir o retirar.
 
+Para mostrar el frente y la espalda en el catálogo, elige **Usar como portada** en la foto principal y **Contraportada** en otra foto del mismo color. Puedes elegir cualquier foto de la galería. **Intercambiar** invierte las dos vistas. Vuelve a pulsar **Contraportada** para desactivar el efecto sin borrar la foto. Guarda los cambios. La foto de modelo se gestiona por separado.
+
+En prendas de un solo color con dos fotos, la segunda se usa automáticamente salvo que desactives la contraportada. La selección se guarda por color en el campo opcional `contraportada` de cada variante. Indica la posición de la foto en la galería (la portada ocupa la posición 0) o `null` cuando se desactiva. No requiere una migración de Supabase. Al pasar el ratón por una prenda disponible se muestra la contraportada y al retirarlo vuelve la portada. En pantallas táctiles se pueden ver todas las fotos al abrir la ficha.
+
 En la tienda puedes combinar varios colores en **Filtros**. La ficha muestra la galería del color elegido y, si existe, la foto de modelo al final de la descripción. El carrito usa la portada de la galería.
 
 Al final de **Editar prenda**, pulsa **Eliminar prenda** y revisa el nombre antes de confirmar. La eliminación es definitiva y afecta a todos los colores. Las prendas creadas en el panel se borran de la tabla. Las iniciales se sustituyen por una marca con `eliminada = true` para que la versión estática no las vuelva a mostrar.
@@ -61,24 +67,23 @@ Solo los administradores acceden a las cantidades de `kumo_stock`. La función `
 
 ## Pruebas de navegación
 
-Con la compilación de prueba indicada abajo, ejecuta `playwright-cli run-code --filename=tests/carga.js` en una sesión nueva desde `/404.html`. La prueba demora por separado los datos y las fotografías, simula un error y comprueba el reintento, el movimiento reducido y la posición de las imágenes. Repite con `--mobile` al abrir otra sesión para probar las pantallas pequeñas.
-
-Ejecuta `npm run test:roles` para probar el SQL con PostgreSQL local en memoria y esquemas mínimos de Auth y Storage. [tests/acceso.js](tests/acceso.js) usa playwright-cli con la API simulada. Para esa prueba aislada compila con `NEXT_PUBLIC_SUPABASE_URL=https://kumo-test.invalid` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_simulacion_local`, sirve la exportación en local y abre inicialmente `/404.html` para que la interceptación de red se instale antes de abrir el catálogo. Compila de nuevo con los valores reales al terminar.
-
-Con el servidor de desarrollo en marcha, ejecuta estas órdenes desde la raíz del proyecto. Requieren `playwright-cli` y Microsoft Edge instalados. Usa sesiones nuevas con el carrito vacío.
+Instala Microsoft Edge y ejecuta `npm ci` para tener Playwright CLI en el proyecto. Usa una orden por ejecución. El servidor de prueba se inicia y se detiene automáticamente.
 
 ```powershell
-playwright-cli -s=kumo-desktop open http://127.0.0.1:3000/ --browser=msedge
-playwright-cli -s=kumo-desktop resize 1440 900
-playwright-cli -s=kumo-desktop run-code --filename=tests/flows.js
-playwright-cli -s=kumo-desktop close
-
-playwright-cli -s=kumo-mobile open http://127.0.0.1:3000/ --browser=msedge --mobile
-playwright-cli -s=kumo-mobile run-code --filename=tests/flows.js
-playwright-cli -s=kumo-mobile close
+npm run test:ui -- carga
+npm run test:ui -- acceso --mobile
+npm run test:ui -- flows
 ```
 
-[El recorrido](tests/flows.js) comprueba la entrada, el catálogo, el carrito, la navegación por teclado y la apertura de enlaces externos. Guarda las capturas en `.playwright-cli/`. El recorrido intercepta las pestañas de WhatsApp y redes sociales para comprobar los destinos sin contactar a la tienda. Las pruebas esperan nueve productos. También comprueban los cinco colores del calentador, la selección de talla y el pedido con varias combinaciones.
+El [ejecutor](tests/ui.mjs) reserva `127.0.0.1:4187` antes de abrir Edge sin interfaz. Si el puerto está ocupado, se cancela el intento sin tocar el proceso que lo usa. Solo administra la sesión `kumo-ui` de este proyecto. Cierra la sesión anterior antes de empezar y libera la sesión y el servidor al terminar, fallar o pulsar **Ctrl+C**. Si el sistema termina el ejecutor a la fuerza, Playwright tiene un límite de 30 segundos de inactividad. La exportación de prueba va a `.kumo-test/` y las capturas a `.playwright-cli/`.
+
+Añade `--mobile` a cualquier recorrido para emular un teléfono. [Carga](tests/carga.js) simula una conexión lenta y el reintento tras un error. [Acceso](tests/acceso.js) comprueba los roles, el inventario y el carrito con Supabase simulado. [Flows](tests/flows.js) comprueba las nueve prendas locales, el teclado y los enlaces externos. Las pestañas de WhatsApp y redes sociales se interceptan y se cierran dentro de la prueba. Para probar los permisos SQL en PostgreSQL en memoria, ejecuta `npm run test:roles`.
+
+### Revisiones visuales en Windows
+
+Con la habilidad `design-taste-frontend` instalada, usa `npm run build` y después `npm run test:visual -- gate`. También se admiten `consistency`, `layout`, `shoot` y `perf`. El [ejecutor visual](tests/visual.ps1) busca Chrome Headless Shell en la caché del proyecto y en la de Playwright. Si falta, instálalo con `npx playwright install chromium --only-shell`.
+
+En Windows, Edge puede relanzarse con otro identificador de proceso y sobrevivir al verificador. Las revisiones usan un perfil exclusivo en `.taste-skill/kumo-visual`, bloquean ejecuciones simultáneas y comprueban el cierre de los procesos de ese perfil al inicio y al final.
 
 ## Conectar los datos
 

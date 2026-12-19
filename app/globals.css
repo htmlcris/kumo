@@ -91,6 +91,12 @@ sup { display: inline-block; font-size: .32em; font-stretch: 100%; line-height: 
 .product-image img { width: 100%; height: auto; transition: transform 480ms var(--ease), opacity 180ms ease-out; filter: brightness(1.035) }
 .product .product-image[aria-busy=true] img { opacity: 0 }
 .product-image.mono img { filter: grayscale(1) brightness(1.035) }
+.cover-pair { display: block; position: relative; overflow: hidden }
+.cover-back {
+  display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  background: #eee; filter: brightness(1.035); opacity: 0; pointer-events: none;
+  transition: opacity 200ms var(--ease), transform 480ms var(--ease);
+}
 .product:disabled { cursor: not-allowed; color: var(--p-muted); opacity: 1 }
 .product:disabled .product-image img, .cart-line.unavailable img {
   filter: grayscale(1) contrast(.82); opacity: .52;
@@ -337,16 +343,23 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
   .model-picker:active .model-action { transform: scale(.97) }
 }
 .variant-editor [role=alert] { margin-top: 10px }
-.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin-top: 14px }
-.photo-tile { position: relative }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(124px, 100%), 1fr)); gap: 14px 10px; margin-top: 14px }
+.photo-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px }
+.photo-tile { position: relative; min-width: 0 }
 .make-cover { display: block; width: 100%; background: #eee }
-.make-cover img { width: 100%; height: auto; aspect-ratio: 757/897; object-fit: contain }
-.make-cover span {
-  display: flex; justify-content: center; align-items: center; gap: 4px;
-  font-size: 12px; font-weight: 560; min-height: 30px;
+.photo-frame { display: block; aspect-ratio: 757/897 }
+.photo-frame img { width: 100%; height: 100%; object-fit: contain }
+.cover-label, .photo-action {
+  display: flex; justify-content: center; align-items: center; gap: 5px;
+  width: 100%; font-size: 13px; font-weight: 550; min-height: 44px;
+  transition: color 160ms ease, background-color 160ms ease, transform 150ms var(--ease);
 }
-.make-cover[aria-pressed=true] span { background: black; color: white }
-.make-cover svg { width: 14px; height: 14px }
+.photo-action { background: #eee; margin-top: 2px }
+.photo-pair .photo-action { margin-top: 0 }
+.swap-photos { grid-column: 1 / -1; gap: 8px; margin-top: 0; background: white; border: 1px solid var(--line) }
+.make-cover[aria-pressed=true] .cover-label, .photo-action[aria-pressed=true] { background: black; color: white }
+.make-cover svg, .photo-action svg { width: 15px; height: 15px; stroke-width: 2 }
+.photo-hint { font-size: 13px; line-height: 1.45; margin-top: 10px; color: var(--p-muted) }
 .remove-photo { position: absolute; top: 0; right: 0; justify-items: end; align-items: start; padding: 5px }
 .remove-photo svg { background: white; padding: 4px; width: 26px; height: 26px; border-radius: 50% }
 .delete-garment { display: flex; gap: 8px; justify-content: center; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550 }
@@ -441,14 +454,16 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
   .quick-add:hover::before { background: black }
   .quick-add:hover { color: white }
   .remove:hover { background: #eee }
-  .product:enabled:hover .product-image img { transform: scale(1.03) }
+  .product:enabled:hover :is(.product-image img, .cover-back) { transform: scale(1.03) }
+  .cover-back { display: block }
+  .product:enabled:hover .cover-back[data-ready=true] { opacity: 1 }
   .product:enabled:hover { transform: translateY(-2px) }
   .tools > :hover, footer a:hover { color: #555 }
   .remove-filter:hover { background: #ddd }
   .choice:hover { background: #f7f7f7 }
   .photo-picker:hover, .inventory-row:hover { border-color: black; background: #fafafa }
   .model-picker:hover .model-action { text-decoration-thickness: 2px }
-  .make-cover:hover, .delete-confirm button:not(.btn):hover { background: #ddd }
+  .make-cover:hover, .photo-action:not([aria-pressed=true]):hover, .delete-confirm button:not(.btn):hover { background: #ddd }
   .delete-garment:hover { text-decoration: underline }
   .gallery-strip button:hover img { transform: scale(1.03) }
   .custom-color:not(:disabled):hover, .inventory-back:hover { text-decoration: underline }
@@ -526,7 +541,7 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
   .gallery-strip button:hover img { transform: none }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
   .entrance { display: none }
-  .product:enabled:hover, .product:enabled:hover .product-image img, .product:hover svg, .icon:hover svg, button:active, a:active, .swatches label:hover input:enabled:not(:checked) + span { transform: none }
+  .product:enabled:hover, .product:enabled:hover :is(.product-image img, .cover-back), .product:hover svg, .icon:hover svg, button:active, a:active, .swatches label:hover input:enabled:not(:checked) + span { transform: none }
 }
 
 

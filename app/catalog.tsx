@@ -10,7 +10,7 @@ import { Brand, Entrance } from "./brand";
 import { Cart, useCart } from "./cart";
 import { CatalogSkeleton, InventorySkeleton } from "./skeletons";
 import { instagram, tiktok } from "./contact";
-import { categories, descriptionForDuplicate, galleryOf, lineId, price, tone, unavailable, type Category, type Color, type Product, type Size, type Variant } from "./products";
+import { backIndexOf, categories, descriptionForDuplicate, galleryOf, lineId, price, tone, unavailable, type Category, type Color, type Product, type Size, type Variant } from "./products";
 
 const Admin = dynamic(() => import("./admin"), { loading: InventorySkeleton });
 const emptyProducts: Product[] = [];
@@ -45,16 +45,31 @@ function Panel({ title, close, children }: { title: string; close: () => void; c
 
 type Selection = { product: Product; variant: Variant };
 
-function Cover({ variant, label, mono, eager }: { variant: Variant; label: string; mono: boolean; eager: boolean }) {
+function Cover({ variant, label, singleColor, sold, eager }: {
+  variant: Variant; label: string; singleColor: boolean; sold: boolean; eager: boolean;
+}) {
   const [ready, setReady] = useState(!configured);
-  const photo = galleryOf(variant)[0];
-  return (
-    <picture className={mono && !photo.path ? "product-image mono" : "product-image"} aria-busy={!ready}>
+  const [loadedBack, setLoadedBack] = useState("");
+  const photos = galleryOf(variant);
+  const photo = photos[0];
+  const backIndex = backIndexOf(variant.backIndex, photos.length, singleColor);
+  const back = !sold && backIndex !== null ? photos[backIndex] : undefined;
+  const front = (
+    <picture className={singleColor && !photo.path ? "product-image mono" : "product-image"} aria-busy={!ready}>
       {!photo.path && <source srcSet={`/prendas/${variant.id}-360.webp 360w, /prendas/${variant.id}-640.webp 640w, /prendas/${variant.id}.webp 757w`}
         sizes="(max-width: 760px) 46vw, (max-width: 1000px) 30vw, (max-width: 1960px) 22vw, 430px" />}
       <Image src={photo.src} alt={label} width={757} height={897} loading={eager ? "eager" : "lazy"}
         onLoad={() => setReady(true)} onError={() => setReady(true)} />
     </picture>
+  );
+  if (!back || back.src === photo.src) return front;
+  return (
+    <span className="cover-pair">
+      {front}
+      {ready && <Image key={back.src} className="cover-back" src={back.src} alt="" width={757} height={897}
+        loading="lazy" fetchPriority="low" data-ready={loadedBack === back.src}
+        onLoad={() => setLoadedBack(back.src)} onError={() => setLoadedBack("")} />}
+    </span>
   );
 }
 
@@ -337,13 +352,15 @@ export default function Catalog({ products: local }: { products: Product[] }) {
                   const label = product.name + ", " + variant.color.toLowerCase() + (detail ? ", " + detail : "");
                   const sold = unavailable(product, variant, soldOut);
                   const choose = !!product.sizes || product.variants.length > 1;
+                  const quickLabel = product.variants.length > 1 ? "Elegir color y talla de " + (detail ? label : product.name)
+                    : product.sizes ? "Elegir talla de " + label : "Añadir al carrito " + label;
                   const open = () => setSelection({ product, variant });
                   return (
                     <li key={product.id}>
                       <button className="product" disabled={sold} aria-label={sold ? label + ", agotado" : "Ver " + label}
                         aria-haspopup={sold ? undefined : "dialog"} onClick={open}>
                         <Cover key={galleryOf(variant)[0].src} variant={variant} label={label}
-                          mono={product.variants.length === 1} eager={i < 6} />
+                          singleColor={product.variants.length === 1} sold={sold} eager={i < 6} />
                         {sold && <span className="sold-out"><LockKeyhole aria-hidden="true" />Agotado</span>}
                         <span className="product-text">
                           <strong>{product.name}</strong>
@@ -358,7 +375,7 @@ export default function Catalog({ products: local }: { products: Product[] }) {
                           {product.cents != null && <b className="price">{price(product.cents)}</b>}
                         </span>
                       </button>
-                      {!sold && <button className="icon quick-add" aria-label={choose ? "Elegir color y talla de " + (detail ? label : product.name) : "Añadir al carrito " + label}
+                      {!sold && <button className="icon quick-add" aria-label={quickLabel}
                         aria-haspopup="dialog" onClick={choose ? open : () => addToCart(variant.id)}>
                         <Plus />
                       </button>}

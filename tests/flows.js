@@ -164,11 +164,14 @@ async page => {
       await context.route(hostPattern, intercept);
       try {
         const [tab] = await Promise.all([page.waitForEvent("popup", {timeout:5000}), act(control)]);
-        await tab.waitForLoadState("domcontentloaded");
-        const url = tab.url();
-        check(hostPattern.test(url) && await tab.evaluate(() => window.opener === null), "Nueva pestaña aislada " + url.split("/")[2]);
-        await tab.close();
-        return url;
+        try {
+          await tab.waitForLoadState("domcontentloaded");
+          const url = tab.url();
+          check(hostPattern.test(url) && await tab.evaluate(() => window.opener === null), "Nueva pestaña aislada " + url.split("/")[2]);
+          return url;
+        } finally {
+          await tab.close();
+        }
       } finally {
         await context.unroute(hostPattern, intercept);
       }

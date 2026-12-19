@@ -7,6 +7,7 @@ if (publicKey && !publicKey.startsWith("sb_publishable_")) {
 
 const config: NextConfig = {
   output: "export",
+  ...(process.env.KUMO_UI_TEST === "1" ? { distDir: ".kumo-test" } : {}),
   trailingSlash: true,
   images: { unoptimized: true },
   devIndicators: false,

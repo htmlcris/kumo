@@ -284,6 +284,8 @@ async page => {
     "Quitar un modelo conserva el otro al editar la portada");
   await press("Cerrar");
   await page.reload();
+  await shown("Ver Camiseta de prueba, negro");
+  check(!await page.locator(".products .cover-back").count(),"Sin reverso automático para productos de varios colores");
   await press("Ver Camiseta de prueba, negro");
   const source=()=>dialog.locator(".detail").getAttribute("src");
   check((await source()).endsWith(row.variantes[0].foto),"Portada tras recargar");
@@ -297,10 +299,58 @@ async page => {
   await press("Cerrar");
   await panel();
   await press(editTest);
+  const front=row.variantes[0].foto;
+  const rear=row.variantes[0].extras[0];
+  await upload("Negro",image);
+  await press("Usar como contraportada la foto 3 de Negro");
+  await press("Usar como contraportada la foto 2 de Negro");
+  await press("Intercambiar portada y contraportada de Negro");
+  await press("Usar como contraportada la foto 2 de Blanco");
   await press("Quitar foto 2 de Blanco");
   await press("Guardar cambios");
   await shown("Nueva prenda");
-  check(photos.length===9 && !row.variantes[1].extras.length,"Retirar solo la foto descartada");
+  check(photos.length===10 && !row.variantes[1].extras.length && row.variantes[1].contraportada===null,
+    "Eliminar la contraportada de un color sin afectar a los demás");
+  check(row.variantes[0].foto===rear && row.variantes[0].extras[0]===front && row.variantes[0].contraportada===1,
+    "Intercambiar las dos vistas sin volver a subirlas");
+  await press("Cerrar");
+  await page.reload();
+  await shown("Ver Camiseta de prueba, negro");
+  const card=button("Ver Camiseta de prueba, negro");
+  const back=card.locator(".cover-back");
+  await back.waitFor({state:"attached",timeout:3500});
+  check((await back.getAttribute("src")).endsWith(front) && (await card.locator("picture img").getAttribute("src")).endsWith(rear),
+    "Recuperar las dos vistas elegidas en una galería de tres fotos");
+  if(mobile) check(!await back.isVisible(),"Mantener la portada al tocar");
+  else {
+    await card.hover();
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector(".cover-back")).opacity==="1",null,{timeout:3500});
+    check(await back.isVisible(),"Mostrar la contraportada elegida al pasar el ratón");
+  }
+  await panel();
+  await press("Editar Sudadera Web Zip, negro");
+  await upload("Negro","public/prendas/mini.webp");
+  const clearBack="Quitar contraportada de Negro";
+  await shown(clearBack);
+  await dialog.locator(".variant-editor").first().evaluate(el=>el.scrollIntoView({block:"center"}));
+  await capture("portada");
+  check(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),"Controles de portada sin desbordamiento");
+  await press(clearBack);
+  await press("Guardar cambios");
+  await shown("Nueva prenda");
+  const web=data.find(r=>r.original==="web").variantes[0];
+  check(web.contraportada===null && web.extras.length===1,"Desactivar el reverso automático sin borrar la foto");
+  await press("Cerrar");
+  await page.reload();
+  await shown("Ver Sudadera Web Zip, negro");
+  check(!await button("Ver Sudadera Web Zip, negro").locator(".cover-pair").count(),"Mantener desactivado al recargar");
+  await panel();
+  await press(editTest);
+  await press("Quitar foto 1 de Negro");
+  await press("Guardar cambios");
+  await shown("Nueva prenda");
+  check(row.variantes[0].contraportada===1 && row.variantes[0].extras[0]===front && !photos.some(path=>path.endsWith(rear)),
+    "Mantener el reverso al eliminar la portada si queda otra foto");
   await press(editTest);
   await press("Eliminar prenda");
   await page.screenshot({path:".playwright-cli/"+mode+"-eliminar.png",animations:"disabled"});

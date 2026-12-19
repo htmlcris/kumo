@@ -122,11 +122,14 @@ try {
   const availability = async () => (await db.query(`select public.kumo_disponibilidad('{"rojo:M":4,"azul:S":2}') as estado`)).rows[0].estado;
   await asUser(admin);
   await db.exec(upload);
-  const withModel = save(null,units).replace('{"id":"azul"}',
-    `{"id":"azul","modelo":{"ruta":"${garment}/0.webp","ancho":728,"alto":1536}}`);
+  const withModel = save(null,units)
+    .replace('{"id":"rojo"}', `{"id":"rojo","extras":["${garment}/1.webp"],"contraportada":null}`)
+    .replace('{"id":"azul"}',
+      `{"id":"azul","extras":["${garment}/2.webp","${garment}/3.webp"],"contraportada":2,"modelo":{"ruta":"${garment}/0.webp","ancho":728,"alto":1536}}`);
   const published = (await db.query(withModel)).rows[0];
   assert.equal(published.revision,1);
   assert.equal(published.variantes[1].modelo.ruta,garment+'/0.webp');
+  assert.deepEqual(published.variantes.map(v=>v.contraportada),[null,2]);
   const removeModel = "delete from storage.objects where bucket_id='kumo-prendas' returning name";
   assert.equal((await db.query(removeModel)).rows.length,0);
   assert.equal((await db.query("select * from public.kumo_stock")).rows.length,4);
@@ -134,6 +137,9 @@ try {
   await assert.rejects(db.exec(save(1,{})),{code:"23502"});
   assert.equal((await db.query(save(9,null))).rows.length,0);
   await db.exec("reset role; set role anon");
+  const views = (await db.query(`select variantes from public.kumo_prendas where id='${garment}'`)).rows[0].variantes;
+  assert.equal(views[0].contraportada,null);
+  assert.equal(views[1].extras[views[1].contraportada-1],garment+'/3.webp');
   await denied("select cantidad from public.kumo_stock");
   await denied(save(1,null));
   assert.deepEqual(await availability(),{agotados:["rojo:S"],insuficientes:["azul:S"]});
