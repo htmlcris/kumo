@@ -107,7 +107,54 @@ try {
   assert.equal((await db.query("delete from storage.objects where bucket_id='kumo-prendas' returning name")).rows.length,2);
   await db.exec("reset role; set role anon");
   assert.deepEqual((await db.query("select original,eliminada from public.kumo_prendas")).rows,[{original:"core",eliminada:true}]);
+  await db.exec("reset role");
+  const stock = await readFile('supabase/migrations/20261220_stock_privado.sql','utf8');
+  await db.exec(stock);
+  await db.exec(stock);
+  const model = await readFile('supabase/migrations/20261221_foto_modelo.sql','utf8');
+  await db.exec(model);
+  await db.exec(model);
+  const save = (revision, counts) => `select * from public.kumo_guardar_prenda('${garment}',null,${revision},
+    '{"nombre":"Prueba","categoria":"Camisetas","descripcion":"Detalle","colores":["Rojo","Azul"],
+      "tallas":["S","M"],"variantes":[{"id":"rojo"},{"id":"azul"}]}',
+    ${counts ? "'"+JSON.stringify(counts)+"'" : "null"})`;
+  const units = {"rojo:S":0, "rojo:M":4, "azul:S":1, "azul:M":2};
+  const availability = async () => (await db.query(`select public.kumo_disponibilidad('{"rojo:M":4,"azul:S":2}') as estado`)).rows[0].estado;
   await asUser(admin);
+  await db.exec(upload);
+  const withModel = save(null,units).replace('{"id":"azul"}',
+    `{"id":"azul","modelo":{"ruta":"${garment}/0.webp","ancho":728,"alto":1536}}`);
+  const published = (await db.query(withModel)).rows[0];
+  assert.equal(published.revision,1);
+  assert.equal(published.variantes[1].modelo.ruta,garment+'/0.webp');
+  const removeModel = "delete from storage.objects where bucket_id='kumo-prendas' returning name";
+  assert.equal((await db.query(removeModel)).rows.length,0);
+  assert.equal((await db.query("select * from public.kumo_stock")).rows.length,4);
+  await assert.rejects(db.exec(save(1,{...units,"rojo:M":-1})),{code:"23514"});
+  await assert.rejects(db.exec(save(1,{})),{code:"23502"});
+  assert.equal((await db.query(save(9,null))).rows.length,0);
+  await db.exec("reset role; set role anon");
+  await denied("select cantidad from public.kumo_stock");
+  await denied(save(1,null));
+  assert.deepEqual(await availability(),{agotados:["rojo:S"],insuficientes:["azul:S"]});
+  await asUser(regular);
+  assert.equal((await db.query("select * from public.kumo_stock")).rows.length,0);
+  assert.equal((await db.query("update public.kumo_stock set cantidad=9 returning cantidad")).rows.length,0);
+  await denied(save(1,null));
+  assert.deepEqual(await availability(),{agotados:["rojo:S"],insuficientes:["azul:S"]});
+  await asUser(admin);
+  assert.equal((await db.query(save(1,{...units,"rojo:S":3}))).rows[0].revision,2);
+  assert.deepEqual((await db.query(removeModel)).rows,[{name:garment+'/0.webp'}]);
+  assert.deepEqual((await availability()).agotados,[]);
+  await db.exec(save(2,null));
+  assert.equal((await db.query("select * from public.kumo_stock")).rows.length,0);
+  await db.exec(save(3,units));
+  await db.exec("delete from public.kumo_prendas where original is null");
+  assert.equal((await db.query("select * from public.kumo_stock")).rows.length,0);
+  await db.exec(save(null,{rojo:0,azul:2}).replace("null,null,", "'spider',null,").replace('["S","M"]','[]'));
+  assert.deepEqual((await availability()).agotados,["rojo"]);
+  await db.exec("update public.kumo_prendas set eliminada=true where original='spider'");
+  assert.equal((await db.query("select * from public.kumo_stock")).rows.length,0);
   await db.exec("reset role; delete from public.kumo_roles; set role authenticated");
   assert.equal(await hasRole(),false);
   assert.equal((await db.query("update public.kumo_prendas set precio=1 returning id")).rows.length,0);

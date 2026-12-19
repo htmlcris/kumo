@@ -25,15 +25,24 @@ export type Category = typeof categories[number];
 export type Color = string;
 export const colors = Object.keys(swatches) as Color[];
 export type Size = "S" | "M" | "L";
+export const lineId = (variantId: string, size?: Size) => size ? variantId + ":" + size : variantId;
+export function unavailable(product: Product, variant: Variant, soldOut: ReadonlySet<string>) {
+  return (product.sizes ?? [undefined]).every(size => soldOut.has(lineId(variant.id, size)));
+}
 export const maxColors = 24;
 export const maxPhotos = 8;
 export type Photo = { path: string | null; src: string };
+export type ModelPhoto = {
+  src: string;
+  position: "left" | "right" | "center";
+  stored?: { ruta: string; ancho: number; alto: number };
+};
 export type Variant = {
   id: string;
   color: Color;
   hex?: string;
   gallery?: Photo[];
-  model?: { src: string; position: "left" | "right" | "center" };
+  model?: ModelPhoto;
 };
 export type Product = {
   id: string;
@@ -50,7 +59,11 @@ export type Product = {
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 export const price = (cents: number) => usd.format(cents / 100);
-export const tone = (variant: Variant) => variant.hex ?? swatches[variant.color];
+export const tone = (variant: Pick<Variant, "hex" | "color">) => variant.hex ?? swatches[variant.color];
+export function descriptionForDuplicate(products: Product[], item: Product, variant: Variant) {
+  return products.some(other => other.id !== item.id && other.name === item.name &&
+    other.variants.some(v => v.color === variant.color)) ? item.detail : "";
+}
 
 export const galleryOf = (v: Variant): Photo[] =>
   v.gallery ?? [{ path: null, src: "/prendas/" + v.id + ".webp" }];

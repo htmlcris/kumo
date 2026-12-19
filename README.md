@@ -9,7 +9,7 @@ Usa Node.js 22 o posterior. Con `npm ci` instalas las dependencias y con `npm ru
 ## Activar Supabase
 
 1. Abre el proyecto de la tienda. En **Authentication → Users**, comprueba que el UID de tu cuenta sea `6d584563-2b63-44fb-96d2-53ff696e2ffe`. Debes poder acceder con correo y contraseña. Si tu cuenta tiene otro UID, cambia la asignación al final del script antes de ejecutarlo.
-2. En **SQL Editor**, ejecuta [supabase/kumo.sql](supabase/kumo.sql) completo una sola vez para la instalación inicial. A continuación ejecuta [la migración de gestión de prendas](supabase/migrations/20261218_gestion_prendas.sql). Por último aplica [la migración de galerías y eliminación](supabase/migrations/20261219_galerias_y_eliminacion.sql). Si el proyecto ya permite editar prendas y precios, ejecuta solo esta última migración.
+2. En **SQL Editor**, ejecuta [supabase/kumo.sql](supabase/kumo.sql) una sola vez para la instalación inicial. Aplica en orden las migraciones pendientes de [gestión de prendas](supabase/migrations/20261218_gestion_prendas.sql), [galerías y eliminación](supabase/migrations/20261219_galerias_y_eliminacion.sql), [stock privado](supabase/migrations/20261220_stock_privado.sql) y [protección de fotos de modelo](supabase/migrations/20261221_foto_modelo.sql). Si ya configuraste el stock, solo necesitas la última.
 3. Copia la URL del proyecto y la [clave pública](https://supabase.com/docs/guides/getting-started/api-keys) de Connect en el archivo `.env` de la raíz.
 
 ```dotenv
@@ -41,7 +41,9 @@ Cada prenda tiene un precio en USD para todas sus variantes. Se admiten hasta do
 
 Elige hasta 24 colores entre los tonos de la paleta y los que crees con **Otro color**. Puedes ajustar el nombre y el tono. Usa **Añadir fotos** para seleccionar varias imágenes a la vez. Se admiten de 1 a 8 fotos por color en JPG, PNG o WebP de hasta 10 MB cada una. La aplicación encuadra la imagen sin recortarla y genera un WebP de 757 × 897. Pulsa una miniatura para elegir la portada o la cruz para retirar la imagen. Los cambios se aplican al guardar. Todas las tallas elegidas se aplican a cada color.
 
-En la tienda puedes combinar varios colores en **Filtros**. La ficha muestra la galería del color elegido. El carrito usa su portada.
+Debajo de **Añadir fotos**, usa **Foto de modelo → Añadir** para subir una imagen opcional de la prenda puesta. Cada color tiene su propia foto para todas las tallas, además de las ocho imágenes de la galería. Se admiten los mismos formatos y tamaños. Se conservan las proporciones con un máximo de 1536 px en el lado largo. Puedes pulsar **Cambiar** o quitarla con la cruz y guardar. Las fotos originales del calentador también se pueden sustituir o retirar.
+
+En la tienda puedes combinar varios colores en **Filtros**. La ficha muestra la galería del color elegido y, si existe, la foto de modelo al final de la descripción. El carrito usa la portada de la galería.
 
 Al final de **Editar prenda**, pulsa **Eliminar prenda** y revisa el nombre antes de confirmar. La eliminación es definitiva y afecta a todos los colores. Las prendas creadas en el panel se borran de la tabla. Las iniciales se sustituyen por una marca con `eliminada = true` para que la versión estática no las vuelva a mostrar.
 
@@ -49,7 +51,17 @@ El bucket público `kumo-prendas` está reservado para fotos de catálogo. La ta
 
 Sin configuración se mantiene el catálogo local y el acceso queda desactivado. Si la consulta a Supabase falla, la tienda ofrece reintentar antes de mostrar productos para evitar que reaparezcan prendas eliminadas.
 
+### Controlar existencias
+
+En **Panel de control → Mis prendas**, abre una prenda y activa **Controlar stock**. Rellena cada cruce de color y talla con las unidades reales y guarda. Para prendas sin tallas se usa una columna **Única**. Las prendas sin control de stock conservan la disponibilidad anterior. Desactivar el control y guardar elimina sus cantidades. Quitar una talla o color y guardar elimina las existencias de esa combinación.
+
+Con cero unidades se bloquea la combinación. Si se agotan todas las tallas de un color, la tienda muestra primero otro disponible. La foto pasa a gris y aparece **Agotado** cuando se agotan todas las opciones que coinciden con la búsqueda o los filtros. El catálogo vuelve a consultar al recuperar el foco y cada 30 segundos mientras está visible.
+
+Solo los administradores acceden a las cantidades de `kumo_stock`. La función `kumo_guardar_prenda` guarda los datos públicos y el inventario en una transacción. La tienda consulta `kumo_disponibilidad` al comprar para detectar artículos agotados o cantidades insuficientes. Abrir WhatsApp no reserva ni descuenta unidades. Actualiza el stock desde el panel al confirmar cada venta y al reponer.
+
 ## Pruebas de navegación
+
+Con la compilación de prueba indicada abajo, ejecuta `playwright-cli run-code --filename=tests/carga.js` en una sesión nueva desde `/404.html`. La prueba demora por separado los datos y las fotografías, simula un error y comprueba el reintento, el movimiento reducido y la posición de las imágenes. Repite con `--mobile` al abrir otra sesión para probar las pantallas pequeñas.
 
 Ejecuta `npm run test:roles` para probar el SQL con PostgreSQL local en memoria y esquemas mínimos de Auth y Storage. [tests/acceso.js](tests/acceso.js) usa playwright-cli con la API simulada. Para esa prueba aislada compila con `NEXT_PUBLIC_SUPABASE_URL=https://kumo-test.invalid` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_simulacion_local`, sirve la exportación en local y abre inicialmente `/404.html` para que la interceptación de red se instale antes de abrir el catálogo. Compila de nuevo con los valores reales al terminar.
 

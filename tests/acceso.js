@@ -6,6 +6,11 @@ async page => {
   const mobile = await page.evaluate(() => navigator.maxTouchPoints > 0);
   const mode = mobile ? "movil" : "escritorio";
   const data = [];
+  let showProducts, showStock;
+  const productsReady = new Promise(resolve=>{showProducts=resolve;});
+  const stockReady = new Promise(resolve=>{showStock=resolve;});
+  const inventory = new Map();
+  let privateReads = 0;
   const photos = [];
   const checks = [];
   let admin = false;
@@ -42,8 +47,42 @@ async page => {
     }
     if (url.pathname==="/auth/v1/logout") {admin=false;return route.fulfill({status:204,headers});}
     if (url.pathname==="/rest/v1/rpc/kumo_es_admin") return reply(admin && !revoked);
+    if (url.pathname==="/rest/v1/rpc/kumo_disponibilidad") {
+      const qty = Object.assign({}, ...inventory.values());
+      const order = req.postDataJSON().p_pedido;
+      return reply({
+        agotados:Object.keys(qty).filter(id=>qty[id]===0),
+        insuficientes:Object.keys(qty).filter(id=>qty[id]>0 && order[id]>qty[id])
+      });
+    }
+    if (url.pathname==="/rest/v1/kumo_stock") {
+      await stockReady;
+      privateReads++;
+      if (!admin || revoked) return reply({},403);
+      const id = url.searchParams.get("prenda_id").slice(3);
+      return reply(Object.entries(inventory.get(id) ?? {}).map(([key,cantidad])=>{
+        const [variante,talla="U"]=key.split(":");
+        return {variante,talla,cantidad};
+      }));
+    }
+    if (url.pathname==="/rest/v1/rpc/kumo_guardar_prenda") {
+      if (!admin || revoked) return reply({},403);
+      const {p_id:id,p_revision:revision,p_datos:fields,p_original:original,p_stock:qty}=req.postDataJSON();
+      let row=data.find(r=>r.id===id);
+      if (revision===null) {
+        row={id,original,revision:1};
+        data.unshift(row);
+      } else if (row?.revision===revision) row.revision++;
+      else return reply([]);
+      Object.assign(row,fields);
+      inventory.set(id,qty);
+      return reply([row]);
+    }
     if (url.pathname==="/rest/v1/kumo_prendas") {
-      if (req.method()==="GET") return reply(data);
+      if (req.method()==="GET") {
+        await productsReady;
+        return reply(data);
+      }
       if (!admin || revoked) return reply({},403);
       if (req.method()==="DELETE") {
         const index=data.findIndex(r=>!r.original && "eq."+r.id===url.searchParams.get("id") && "eq."+r.revision===url.searchParams.get("revision"));
@@ -66,7 +105,8 @@ async page => {
       return reply([]);
     }
     if (url.pathname.startsWith("/storage/v1/object/public/")) {
-      return route.fulfill({path:"public/prendas/spider-360.webp",contentType:"image/webp",headers});
+      const model=data.some(row=>row.variantes?.some(v=>v.modelo?.ruta && url.pathname.endsWith(v.modelo.ruta)));
+      return route.fulfill({path:model?"public/prendas/calentador-modelo-1.webp":"public/prendas/spider-360.webp",contentType:"image/webp",headers});
     }
     if (url.pathname.startsWith("/storage/v1/object/kumo-prendas/") && req.method()==="POST" && admin && !revoked) {
       photos.push(url.pathname);
@@ -99,6 +139,10 @@ async page => {
   check(await dialog.getByText("Administrador",{exact:true}).isVisible(),"Administrador por rol");
   await capture("administrador");
   await press("Panel de control");
+  await dialog.locator(".inventory-placeholder").waitFor({timeout:3500});
+  check(!await dialog.getByText(/cargando/i).count(),"Esqueleto del panel sin texto de carga");
+  await capture("panel-esqueleto");
+  showProducts();
   await shown("Nueva prenda");
   check(await dialog.locator(".inventory-row").count()===9, "Nueve prendas iniciales en el panel");
   await press("Nueva prenda");
@@ -120,29 +164,47 @@ async page => {
   await choose("Blanco");
   await page.getByLabel("Foto Negro").setInputFiles("public/prendas/spider-360.webp");
   await page.getByLabel("Foto Blanco").setInputFiles("public/prendas/spider-white-360.webp");
+  const modelFile="public/prendas/calentador-modelo-1.webp";
+  const setModel=(color,file)=>dialog.getByLabel("Foto de modelo de "+color,{exact:true}).setInputFiles(file);
+  await setModel("Negro","README.md");
+  check(await dialog.getByText(/Elige una foto de modelo/).isVisible(),"Validación del archivo de modelo");
+  await setModel("Negro",modelFile);
+  await dialog.locator(".variant-editor").first().evaluate(el=>el.scrollIntoView({block:"center"}));
+  await dialog.locator(".model-thumb img").evaluate(img=>img.decode());
+  await capture("editor-modelo");
   await dialog.evaluate(el=>{el.scrollTop=0;});
   await capture("panel");
   check(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),"Panel sin desbordamiento");
   await press("Publicar prenda");
   await shown("Nueva prenda");
-  check(data.length===1 && photos.length===2 && data[0].tallas.join()==="M,L" && data[0].colores.join()==="Negro,Blanco","Publicación con fotos, colores y tallas");
+  check(data.length===1 && photos.length===3 && data[0].tallas.join()==="M,L" && data[0].colores.join()==="Negro,Blanco","Publicación con fotos, colores y tallas");
+  const originalModel=data[0].variantes[0].modelo;
+  check(originalModel.ancho===728 && originalModel.alto===1536 && !data[0].variantes[1].modelo,
+    "Modelo vertical por color independiente de la galería");
   check(data[0].precio===20.5, "Precio con coma decimal");
   await press("Editar Camiseta de prueba, negro");
+  await dialog.locator(".stock-placeholder").waitFor({timeout:3500});
+  check(await button("Guardar cambios").isDisabled(),"Bloquear guardado hasta recibir las existencias");
+  showStock();
   await amount.fill("21.35");
   await press("Otro color");
   await dialog.locator("input[aria-label='Nombre del color']").last().fill("Azul");
   await dialog.locator('input[type=color]').last().fill("#3455aa");
   await page.getByLabel("Foto Azul").setInputFiles("public/prendas/core-360.webp");
+  await setModel("Blanco",modelFile);
+  await setModel("Negro",modelFile);
   await press("Guardar cambios");
   await shown("Nueva prenda");
-  check(data.length===1 && photos.length===3 && data[0].precio===21.35 && data[0].variantes[2].hex==="#3455aa","Edición con nuevo color y fotos anteriores");
+  check(data.length===1 && photos.length===5 && data[0].precio===21.35 && data[0].variantes[2].hex==="#3455aa","Edición con nuevo color y fotos anteriores");
+  check(!photos.some(path=>path.endsWith(originalModel.ruta)),"Retirar modelo sustituido de Storage");
+  const [black,white]=data[0].variantes.map(v=>v.modelo?.ruta);
   await dialog.getByRole("searchbox").fill("core");
   check(await dialog.locator(".inventory-row").count()===1, "Búsqueda de inventario");
   await press("Editar Sudadera Core, blanco");
   await amount.fill("34.95");
   await press("Guardar cambios");
   await shown("Nueva prenda");
-  check(data.length===2 && data[0].original==="core" && photos.length===3, "Guardar una prenda inicial sin reenviar foto");
+  check(data.length===2 && data[0].original==="core" && photos.length===5, "Guardar una prenda inicial sin reenviar foto");
   await press("Editar Sudadera Core, blanco");
   await amount.fill("32");
   await press("Guardar cambios");
@@ -166,21 +228,25 @@ async page => {
   await press("Quitar filtro Azul");
   await press("Ver Camiseta de prueba, negro");
   check(await dialog.getByText("$21.35",{exact:true}).isVisible(),"Precio en ficha");
+  const modelImg=dialog.locator(".model-photo img");
+  check(black!==white && (await modelImg.getAttribute("src")).endsWith(black),"Modelo negro al recargar");
+  await dialog.getByRole("radio",{name:"M",exact:true}).check();
+  await dialog.getByRole("radio",{name:"L",exact:true}).check();
+  check((await modelImg.getAttribute("src")).endsWith(black),"Cambiar talla conserva el modelo");
+  await dialog.getByRole("radio",{name:"Azul"}).check();
+  check(!await modelImg.count(),"Color sin foto de modelo sin espacio vacío");
   await dialog.getByRole("radio",{name:"Blanco"}).check();
+  check((await modelImg.getAttribute("src")).endsWith(white),"Cambiar color muestra su modelo");
   await dialog.getByRole("radio",{name:"L",exact:true}).check();
   await press("Añadir al carrito");
   check(await dialog.getByText("Blanco · Talla L").isVisible(),"Prenda persistente en catálogo y carrito");
   await press("Sumar una unidad de Camiseta de prueba, blanco, talla L");
   check(await dialog.locator(".cart-amount strong").innerText()==="$42.70","Importe exacto por cantidad");
   await capture("importe");
-  const message=await page.evaluate(()=>{
-    let href="";
-    const original=window.open;
-    window.open=url=>{ href=url; return null; };
-    document.querySelector(".buy-button").click();
-    window.open=original;
-    return new URL(href).searchParams.get("text");
-  });
+  await page.evaluate(()=>{ window.open=url=>{ window.testLink=url; return null; }; });
+  await press("Comprar");
+  await page.waitForFunction(()=>window.testLink,null,{timeout:3500});
+  const message=await page.evaluate(()=>new URL(window.testLink).searchParams.get("text"));
   check(message.includes("Importe: $42.70 USD") && message.includes("2 × Camiseta de prueba"), "WhatsApp con total y cantidad");
   await press("Cerrar");
   await press("Añadir al carrito Camiseta Spider, negro");
@@ -202,6 +268,7 @@ async page => {
   await upload("Blanco",image);
   await press("Usar como portada la foto 3 de Negro");
   await press("Quitar foto 2 de Negro");
+  await press("Quitar foto de modelo de Blanco");
   await dialog.locator(".variant-editor").first().evaluate(el=>el.scrollIntoView());
   await capture("fotos");
   for(const color of ["Rojo","Verde","Vino","Arena"]) {
@@ -211,8 +278,10 @@ async page => {
   await press("Guardar cambios");
   await shown("Nueva prenda");
   const row = data.find(r=>!r.original);
-  check(row.colores.length===7 && photos.length===9 && row.variantes[0].extras.length===1 &&
+  check(row.colores.length===7 && photos.length===10 && row.variantes[0].extras.length===1 &&
     row.variantes[1].extras.length===1,"Siete colores y dos galerías independientes");
+  check(!photos.some(path=>path.endsWith(white)) && row.variantes[0].modelo.ruta===black,
+    "Quitar un modelo conserva el otro al editar la portada");
   await press("Cerrar");
   await page.reload();
   await press("Ver Camiseta de prueba, negro");
@@ -220,7 +289,9 @@ async page => {
   check((await source()).endsWith(row.variantes[0].foto),"Portada tras recargar");
   await press("Ver foto 2 de 2, Negro");
   check((await source()).endsWith(row.variantes[0].extras[0]),"Segunda vista del color");
+  check((await modelImg.getAttribute("src")).endsWith(black),"Galería independiente del modelo");
   await dialog.getByRole("radio",{name:"Blanco"}).check();
+  check(!await modelImg.count(),"La foto quitada sigue ausente al recargar");
   check((await source()).endsWith(row.variantes[1].foto),"Restablecer portada al cambiar de color");
   await capture("galeria");
   await press("Cerrar");
@@ -229,7 +300,7 @@ async page => {
   await press("Quitar foto 2 de Blanco");
   await press("Guardar cambios");
   await shown("Nueva prenda");
-  check(photos.length===8 && !row.variantes[1].extras.length,"Retirar solo la foto descartada");
+  check(photos.length===9 && !row.variantes[1].extras.length,"Retirar solo la foto descartada");
   await press(editTest);
   await press("Eliminar prenda");
   await page.screenshot({path:".playwright-cli/"+mode+"-eliminar.png",animations:"disabled"});
@@ -247,6 +318,73 @@ async page => {
   await page.reload();
   await shown("Ver Calentador, negro");
   check(await page.locator(".products li").count()===7 && !await button("Ver Camiseta de prueba, negro").count(),"Las eliminadas no vuelven tras recargar");
+  await panel();
+  await press("Editar Calentador, negro");
+  check(await dialog.locator(".model-thumb").count()===5,"Previsualizar los modelos originales");
+  await press("Quitar foto de modelo de Negro");
+  await dialog.getByLabel("Nombre del color",{exact:true}).last().fill("Café oscuro");
+  await dialog.getByRole("switch").check();
+  const fields = dialog.getByRole("spinbutton");
+  check(await fields.count()===15,"Stock por color y talla");
+  for(let i=0;i<15;i++) await fields.nth(i).fill(i===4?"1":"0");
+  await dialog.locator(".stock-editor").evaluate(el=>el.scrollIntoView({block:"center"}));
+  await capture("stock");
+  check(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),"Inventario adaptable");
+  await press("Guardar cambios");
+  await shown("Nueva prenda");
+  const garment=data.find(r=>r.original==="calentador");
+  const qty=inventory.get(garment.id);
+  check(qty["calentador-crema:M"]===1 && !JSON.stringify(garment).includes("cantidad"),"Stock separado del catálogo");
+  await press("Editar Calentador, negro");
+  await fields.nth(4).waitFor({timeout:3500});
+  check(await dialog.locator(".variant-editor").last().locator(".model-thumb").count()===1,
+    "Conservar el modelo original al renombrar el color");
+  check(await fields.nth(4).inputValue()==="1","Recuperar cantidades al editar");
+  await press("Cerrar");
+  await press("Filtros");
+  await press("Negro");
+  await dialog.getByRole("button",{name:/Ver resultados/}).click();
+  check(await button("Calentador, negro, agotado").isDisabled(),"Filtro de color agotado");
+  await press("Quitar filtro Negro");
+  await press("Ver Calentador, crema");
+  check(await dialog.locator('.model-photo[data-position=left]').count()===1,"Mantener el encuadre original del modelo crema");
+  await modelImg.scrollIntoViewIfNeeded();
+  await modelImg.evaluate(img=>img.decode());
+  await capture("modelo-crema");
+  const radio=name=>dialog.getByRole("radio",{name,exact:true});
+  check(await radio("Negro, agotado").isDisabled() && await radio("S").isDisabled() && await radio("M").isEnabled(),"Bloquear solo combinaciones agotadas");
+  await radio("M").check();
+  await press("Añadir al carrito");
+  await press("Sumar una unidad de Calentador, crema, talla M");
+  await page.evaluate(()=>{window.open=url=>{window.testLink=url;return null;};});
+  await press("Comprar");
+  await dialog.getByText("Reduce la cantidad de esta prenda.").waitFor({timeout:3500});
+  check(!await page.evaluate(()=>window.testLink),"Bloquear cantidades insuficientes antes de WhatsApp");
+  await press("Restar una unidad de Calentador, crema, talla M");
+  qty["calentador-crema:M"]=0;
+  await press("Comprar");
+  await dialog.getByText("Agotado",{exact:true}).waitFor({timeout:3500});
+  check(await button("Comprar").isDisabled() && !await page.evaluate(()=>window.testLink),"Bloquear agotamiento con carrito abierto");
+  await press("Cerrar");
+  await page.reload();
+  const disabled=button("Calentador, negro, agotado");
+  await disabled.waitFor({timeout:4000});
+  check(await disabled.isDisabled() && !await disabled.locator("..").locator(".quick-add").count(),"Bloquear ficha y acceso rápido");
+  check(await disabled.locator("img").evaluate(img=>getComputedStyle(img).filter.includes("grayscale")),"Imagen agotada en gris");
+  await page.screenshot({path:".playwright-cli/"+mode+"-agotado.png",animations:"disabled",scale:"css"});
+  await press("Carrito, 2 prendas");
+  check(await button("Comprar").isDisabled(),"Carrito guardado bloqueado");
+  await press("Cerrar");
+  await panel();
+  await press("Editar Calentador, negro");
+  await fields.first().fill("3");
+  await press("Guardar cambios");
+  await shown("Nueva prenda");
+  await press("Cerrar");
+  check(await button("Ver Calentador, negro").isEnabled(),"Reposición desde el panel");
+  await press("Ver Calentador, negro");
+  check(!await modelImg.count(),"Respetar la eliminación explícita de un modelo original");
+  await press("Cerrar");
   await press("Mi cuenta");
   await shown("Panel de control");
   revoked=true;
@@ -255,6 +393,10 @@ async page => {
   check(!await button("Publicar prenda").count(),"Revocación con sesión abierta");
   await press("Cerrar sesión");
   await shown("Iniciar sesión");
+  const reads=privateReads;
+  await page.reload();
+  await shown("Ver Calentador, negro");
+  check(reads===privateReads && !await page.getByRole("spinbutton").count(),"Visitante sin consulta de unidades");
   check(!await button("Panel de control").count(),"Cierre de sesión");
   return {mode,passed:checks.length,checks};
 }

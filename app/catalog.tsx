@@ -2,16 +2,17 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, ArrowDownUp, Check, ChevronDown, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, ArrowDownUp, Check, ChevronDown, LockKeyhole, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { Account, useAccount } from "./account";
-import { configured, loadProducts } from "./supabase";
+import { availability, configured, loadProducts } from "./supabase";
 import { Brand, Entrance } from "./brand";
 import { Cart, useCart } from "./cart";
+import { CatalogSkeleton, InventorySkeleton } from "./skeletons";
 import { instagram, tiktok } from "./contact";
-import { categories, galleryOf, price, tone, type Category, type Color, type Product, type Size, type Variant } from "./products";
+import { categories, descriptionForDuplicate, galleryOf, lineId, price, tone, unavailable, type Category, type Color, type Product, type Size, type Variant } from "./products";
 
-const Admin = dynamic(() => import("./admin"), { loading: () => <p role="status">Cargando panel…</p> });
+const Admin = dynamic(() => import("./admin"), { loading: InventorySkeleton });
 const emptyProducts: Product[] = [];
 const sortLabels = ["Ordenar por", "Nombre A–Z", "Nombre Z–A"];
 const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -44,6 +45,19 @@ function Panel({ title, close, children }: { title: string; close: () => void; c
 
 type Selection = { product: Product; variant: Variant };
 
+function Cover({ variant, label, mono, eager }: { variant: Variant; label: string; mono: boolean; eager: boolean }) {
+  const [ready, setReady] = useState(!configured);
+  const photo = galleryOf(variant)[0];
+  return (
+    <picture className={mono && !photo.path ? "product-image mono" : "product-image"} aria-busy={!ready}>
+      {!photo.path && <source srcSet={`/prendas/${variant.id}-360.webp 360w, /prendas/${variant.id}-640.webp 640w, /prendas/${variant.id}.webp 757w`}
+        sizes="(max-width: 760px) 46vw, (max-width: 1000px) 30vw, (max-width: 1960px) 22vw, 430px" />}
+      <Image src={photo.src} alt={label} width={757} height={897} loading={eager ? "eager" : "lazy"}
+        onLoad={() => setReady(true)} onError={() => setReady(true)} />
+    </picture>
+  );
+}
+
 function Gallery({ variant, name, multiple }: { variant: Variant; name: string; multiple: boolean }) {
   const [index, setIndex] = useState(0);
   const photos = galleryOf(variant);
@@ -67,28 +81,38 @@ function Gallery({ variant, name, multiple }: { variant: Variant; name: string; 
   );
 }
 
-function ProductDetails({ selection, add }: { selection: Selection; add: (id: string, size?: Size) => void }) {
+function ProductDetails({ selection, add, soldOut }: {
+  selection: Selection; add: (id: string, size?: Size) => void; soldOut: ReadonlySet<string>;
+}) {
   const { product } = selection;
   const [variant, setVariant] = useState(selection.variant);
   const [size, setSize] = useState<Size>();
   const { id, color, model } = variant;
   const multiple = product.variants.length > 1;
-  const needsSize = !!product.sizes && !size;
+  const sold = unavailable(product, variant, soldOut);
+  const needsSize = !!product.sizes && (!size || soldOut.has(lineId(id, size)));
   return (
     <>
-      <Gallery key={id} variant={variant} name={product.name} multiple={multiple} />
+      <div className={sold ? "gallery-unavailable" : undefined}>
+        <Gallery key={id} variant={variant} name={product.name} multiple={multiple} />
+      </div>
       {product.cents != null && <p className="detail-price">{price(product.cents)}</p>}
       {multiple ? (
         <fieldset className="options">
           <legend>Color <span>{color}</span></legend>
           <div className="swatches">
-            {product.variants.map(option => (
-              <label key={option.id} title={option.color}>
-                <input type="radio" name="color" aria-label={option.color} checked={option.id === id}
-                  onChange={() => setVariant(option)} />
+            {product.variants.map(option => {
+              const disabled = unavailable(product, option, soldOut);
+              const label = disabled ? option.color + ", agotado" : option.color;
+              return <label key={option.id} title={label}>
+                <input type="radio" name="color" aria-label={label} checked={option.id === id && !disabled}
+                  disabled={disabled} onChange={() => {
+                    if (size && soldOut.has(lineId(option.id, size))) setSize(undefined);
+                    setVariant(option);
+                  }} />
                 <span style={{ backgroundColor: tone(option) }} />
-              </label>
-            ))}
+              </label>;
+            })}
           </div>
         </fieldset>
       ) : <p className="detail-color">{color} · Unisex</p>}
@@ -98,7 +122,8 @@ function ProductDetails({ selection, add }: { selection: Selection; add: (id: st
           <div className="sizes">
             {product.sizes.map(value => (
               <label key={value}>
-                <input type="radio" name="talla" checked={size === value} onChange={() => setSize(value)} />
+                <input type="radio" name="talla" disabled={soldOut.has(lineId(id, value))}
+                  checked={!needsSize && size === value} onChange={() => setSize(value)} />
                 <span>{value}</span>
               </label>
             ))}
@@ -106,13 +131,14 @@ function ProductDetails({ selection, add }: { selection: Selection; add: (id: st
         </fieldset>
       )}
       {!multiple && <p>{product.detail}</p>}
-      <button className="btn" disabled={needsSize} onClick={() => add(id, size)}>
-        {needsSize ? "Elige una talla" : <><ShoppingBag /> Añadir al carrito</>}
+      <button className="btn" aria-live="polite" disabled={sold || needsSize} onClick={() => add(id, size)}>
+        {sold ? "Agotado" : needsSize ? "Elige una talla" : <><ShoppingBag /> Añadir al carrito</>}
       </button>
       {multiple && <p className="variant-description">{product.detail}</p>}
       {model && (
-        <div className="model-photo" data-position={model.position}>
-          <Image src={model.src} width={model.position === "center" ? 728 : 1024} height={1536}
+        <div key={id} className="model-photo" data-position={model.position}>
+          <Image src={model.src} width={model.stored?.ancho ?? (model.position === "center" ? 728 : 1024)}
+            height={model.stored?.alto ?? 1536}
             alt={`Modelo con ${product.name.toLowerCase()} ${color.toLowerCase()}`} />
         </div>
       )}
@@ -138,6 +164,14 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const [items, setItems] = useState<Product[] | null>(configured ? null : local);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [soldOut, setSoldOut] = useState<Set<string>>(() => new Set());
+  const checkVersion = useRef(0);
+  const refresh = useCallback(async (order?: Record<string, number>) => {
+    const version = ++checkVersion.current;
+    const status = await availability(order);
+    if (version === checkVersion.current) setSoldOut(new Set(status.agotados));
+    return status;
+  }, []);
   const products = items ?? emptyProducts;
   const palette = useMemo(() => {
     const choices = new Map<string, string>();
@@ -150,13 +184,13 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const [screen, setScreen] = useState<"cuenta" | "panel" | null>(null);
   useEffect(() => {
     let active = true;
-    loadProducts(local).then(rows => {
+    Promise.all([loadProducts(local), refresh()]).then(([rows]) => {
       if (!active) return;
       setItems(rows);
       setFailed(false);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [attempt, local]);
+  }, [attempt, local, refresh]);
   useEffect(() => {
     if (!account.admin && screen === "panel") setScreen("cuenta");
   }, [account.admin, screen]);
@@ -172,10 +206,29 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const [filters, setFilters] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const cart = useCart(products);
+  const cart = useCart(products, soldOut);
   const searchButton = useRef<HTMLButtonElement>(null);
 
+  useEffect(() => {
+    if (!configured || !items || screen === "panel") return;
+    const sync = () => {
+      // Ante una interrupción conservamos los bloqueos. Comprar vuelve a consultar.
+      if (!document.hidden) void refresh().catch(() => {});
+    };
+    if (cartOpen || selection) sync();
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    const timer = window.setInterval(sync, 30000);
+    return () => {
+      ++checkVersion.current;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [items, cartOpen, selection, screen, refresh]);
+
   function addToCart(id: string, size?: Size) {
+    if (soldOut.has(lineId(id, size))) return;
     cart.add(id, size);
     setSelection(null);
     setCartOpen(true);
@@ -198,10 +251,11 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const words = normalize(query.trim()).split(/\s+/);
   const visible = products.flatMap(product => {
     if (category !== "Todo" && product.category !== category) return [];
-    const variant = product.variants.find(option =>
+    const matches = product.variants.filter(option =>
       (!filterColors.length || filterColors.includes(option.color)) &&
       words.every(word => normalize(product.name + " " + option.color + " " + product.category).includes(word))
     );
+    const variant = matches.find(option => !unavailable(product, option, soldOut)) ?? matches[0];
     return variant ? [{ product, variant }] : [];
   });
   if (sort) visible.sort((a, b) => a.product.name.localeCompare(b.product.name, "es") * (sort === 1 ? 1 : -1));
@@ -231,11 +285,12 @@ export default function Catalog({ products: local }: { products: Product[] }) {
               onClick={() => { setScreen("cuenta"); if (account.user) void account.verify(); }}>
               <UserRound />
             </button>
-            <button className="cart-trigger" aria-label={"Carrito, " + cart.count} aria-haspopup="dialog"
+            <button className="cart-trigger" disabled={!items} aria-label={items ? "Carrito, " + cart.count : "Carrito"} aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}>
               <ShoppingBag />
               <span className="cart-label">Carrito</span>
-              <span className="cart-count" key={cart.total}>{cart.total}</span>
+              {items ? <span className="cart-count" key={cart.total}>{cart.total}</span>
+                : <span className="count-placeholder" aria-hidden="true" />}
             </button>
           </div>
         </div>
@@ -246,10 +301,10 @@ export default function Catalog({ products: local }: { products: Product[] }) {
           <div className="wrap">
             <div className="toolbar">
               <h1 id="catalog-title">Catálogo
-                <sup aria-live="polite">({visible.length})</sup>
+                <sup aria-live="polite">{items ? `(${visible.length})` : !failed && <span className="count-placeholder" aria-hidden="true" />}</sup>
               </h1>
               <div className="tools">
-                <button onClick={() => setFilters(true)} aria-haspopup="dialog" className="filter-trigger">
+                <button disabled={!items} onClick={() => setFilters(true)} aria-haspopup="dialog" className="filter-trigger">
                   <SlidersHorizontal />Filtros{filterColors.length > 0 && ` (${filterColors.length})`}
                 </button>
                 <label className="sort">
@@ -275,35 +330,38 @@ export default function Catalog({ products: local }: { products: Product[] }) {
               {filterColors.map(color => <button key={color} className="remove-filter" onClick={() => toggleColor(color)}
                 aria-label={"Quitar filtro " + color}>{color}<X /></button>)}
             </div>}
-            {!items ? (failed ? null : <p role="status" className="loading-products">Cargando prendas…</p>) : visible.length > 0 ? (
+            {!items ? (failed ? null : <CatalogSkeleton />) : visible.length > 0 ? (
               <ul className="products">
                 {visible.map(({ product, variant }, i) => {
-                  const label = product.name + ", " + variant.color.toLowerCase();
+                  const detail = descriptionForDuplicate(products, product, variant);
+                  const label = product.name + ", " + variant.color.toLowerCase() + (detail ? ", " + detail : "");
+                  const sold = unavailable(product, variant, soldOut);
                   const choose = !!product.sizes || product.variants.length > 1;
                   const open = () => setSelection({ product, variant });
                   return (
                     <li key={product.id}>
-                      <button className="product" aria-label={"Ver " + label} aria-haspopup="dialog" onClick={open}>
-                        <picture className={!variant.gallery?.[0].path && product.variants.length === 1 ? "product-image mono" : "product-image"}>
-                          {!variant.gallery?.[0].path && <source srcSet={`/prendas/${variant.id}-360.webp 360w, /prendas/${variant.id}-640.webp 640w, /prendas/${variant.id}.webp 757w`}
-                            sizes="(max-width: 760px) 46vw, (max-width: 1000px) 30vw, (max-width: 1960px) 22vw, 430px" />}
-                          <Image src={galleryOf(variant)[0].src} alt={label} width={757} height={897} loading={i < 6 ? "eager" : "lazy"} />
-                        </picture>
+                      <button className="product" disabled={sold} aria-label={sold ? label + ", agotado" : "Ver " + label}
+                        aria-haspopup={sold ? undefined : "dialog"} onClick={open}>
+                        <Cover key={galleryOf(variant)[0].src} variant={variant} label={label}
+                          mono={product.variants.length === 1} eager={i < 6} />
+                        {sold && <span className="sold-out"><LockKeyhole aria-hidden="true" />Agotado</span>}
                         <span className="product-text">
                           <strong>{product.name}</strong>
                           {product.variants.length > 1 && !filterColors.length && !query.trim() ? (
                             <span className="color-preview" aria-hidden="true">
-                              {product.variants.slice(0, 5).map(option => <span key={option.id} style={{ backgroundColor: tone(option) }} />)}
+                              {product.variants.slice(0, 5).map(option => <span key={option.id}
+                                className={unavailable(product, option, soldOut) ? "unavailable-color" : undefined}
+                                style={{ backgroundColor: tone(option) }} />)}
                               {product.variants.length > 5 && <small>+{product.variants.length - 5}</small>}
                             </span>
                           ) : <span>{variant.color}</span>}
                           {product.cents != null && <b className="price">{price(product.cents)}</b>}
                         </span>
                       </button>
-                      <button className="icon quick-add" aria-label={choose ? "Elegir color y talla de " + product.name : "Añadir al carrito " + label}
+                      {!sold && <button className="icon quick-add" aria-label={choose ? "Elegir color y talla de " + (detail ? label : product.name) : "Añadir al carrito " + label}
                         aria-haspopup="dialog" onClick={choose ? open : () => addToCart(variant.id)}>
                         <Plus />
-                      </button>
+                      </button>}
                     </li>
                   );
                 })}
@@ -329,14 +387,22 @@ export default function Catalog({ products: local }: { products: Product[] }) {
       )}
       {screen === "panel" && account.admin && (
         <Panel title="Panel de control" close={() => setScreen(null)}>
-          {items ? <Admin products={items} verify={account.verify} published={product => {
+          {items ? <Admin products={items} verify={account.verify} published={(product, sold) => {
+            setSoldOut(previous => {
+              const next = new Set(previous);
+              for (const variant of product.variants) {
+                for (const size of product.sizes ?? [undefined]) next.delete(lineId(variant.id, size));
+              }
+              for (const id of sold) next.add(id);
+              return next;
+            });
             setItems(current => current?.some(item => item.id === product.id)
               ? current.map(item => item.id === product.id ? product : item) : [product, ...(current ?? [])]);
             reset();
           }} deleted={id => {
             setItems(current => current?.filter(item => item.id !== id) ?? null);
             reset();
-          }} /> : <p role="status">{failed ? "Cierra el panel y vuelve a cargar el catálogo." : "Cargando prendas…"}</p>}
+          }} /> : failed ? <p role="status">Cierra el panel y vuelve a cargar el catálogo.</p> : <InventorySkeleton />}
         </Panel>
       )}
 
@@ -356,12 +422,12 @@ export default function Catalog({ products: local }: { products: Product[] }) {
       )}
       {selection && (
         <Panel title={selection.product.name} close={() => setSelection(null)}>
-          <ProductDetails selection={selection} add={addToCart} />
+          <ProductDetails selection={selection} add={addToCart} soldOut={soldOut} />
         </Panel>
       )}
       {cartOpen && (
         <Panel title="Carrito" close={() => setCartOpen(false)}>
-          <Cart cart={cart} close={() => setCartOpen(false)} />
+          <Cart cart={cart} check={refresh} close={() => setCartOpen(false)} />
         </Panel>
       )}
     </div>

@@ -2,25 +2,29 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Check, ImagePlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
-import { categories, colors, galleryOf, maxColors, maxPhotos, price, swatches, thumbnail, tone, type Photo, type Product, type Size, type Variant } from "./products";
-import { deleteGarment, saveGarment, type DraftVariant } from "./supabase";
+import { ArrowLeft, Check, ImagePlus, Pencil, Plus, Search, Trash2, UserRound, X } from "lucide-react";
+import { categories, colors, descriptionForDuplicate, galleryOf, lineId, maxColors, maxPhotos, price, swatches, thumbnail, tone, type Photo, type Product, type Size, type Variant } from "./products";
+import { deleteGarment, loadStock, saveGarment, type DraftVariant, type Stock } from "./supabase";
 
 type Props = {
   products: Product[];
   verify: () => Promise<boolean>;
   deleted: (id: string) => void;
-  published: (product: Product) => void;
+  published: (product: Product, sold: string[]) => void;
 };
 
 const normalize = (value: string) => value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const sizeOptions: Size[] = ["S", "M", "L"];
 const isConflict = (err: unknown) => (err instanceof Error && err.message === "conflict") ||
   (!!err && typeof err === "object" && "code" in err && err.code === "23505");
 const draftVariant = (v: Variant): DraftVariant => ({
-  id: v.id, color: v.color, hex: tone(v), photos: galleryOf(v),
+  id: v.id, color: v.color, hex: tone(v), photos: galleryOf(v), model: v.model,
 });
 
-function Preview({ photo }: { photo: Photo | File }) {
+const imageTypes = ["image/png", "image/jpeg", "image/webp"];
+const validImage = (file: File) => imageTypes.includes(file.type) && file.size > 0 && file.size <= 10485760;
+
+function Preview({ photo }: { photo: Pick<Photo, "src"> | File }) {
   const [preview, setPreview] = useState("");
   useEffect(() => {
     if (!(photo instanceof File)) return;
@@ -36,7 +40,8 @@ function ColorPhotos({ variant, change, remove }: {
   variant: DraftVariant; change: (next: DraftVariant) => void; remove: () => void;
 }) {
   const [error, setError] = useState("");
-  const { photos } = variant;
+  const [modelError, setModelError] = useState("");
+  const { photos, model } = variant;
   const label = variant.color || "personalizado";
   function update(next: DraftVariant["photos"]) {
     setError("");
@@ -46,9 +51,14 @@ function ColorPhotos({ variant, change, remove }: {
     if (!files.length) return;
     if (photos.length + files.length > maxPhotos)
       return setError(`Elige menos archivos. Cada color admite hasta ${maxPhotos} fotos.`);
-    if (files.some(file => !["image/png","image/jpeg","image/webp"].includes(file.type) || !file.size || file.size > 10485760))
+    if (files.some(file => !validImage(file)))
       return setError("Elige imágenes JPG, PNG o WebP de hasta 10 MB cada una.");
     update([...photos, ...files]);
+  }
+  function setModel(file?: File) {
+    if (file && !validImage(file)) return setModelError("Elige una foto de modelo JPG, PNG o WebP de hasta 10 MB.");
+    setModelError("");
+    change({ ...variant, model: file });
   }
   return (
     <div className="variant-editor">
@@ -79,13 +89,31 @@ function ColorPhotos({ variant, change, remove }: {
       </div>}
       {photos.length < maxPhotos && <label className="photo-picker">
         <ImagePlus /><span>Añadir fotos</span><small>{photos.length} / {maxPhotos}</small>
-        <input type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label={"Foto " + label}
+        <input type="file" accept={imageTypes.join(",")} multiple aria-label={"Foto " + label}
           onChange={event => {
             append(Array.from(event.currentTarget.files ?? []));
             event.currentTarget.value = "";
           }} />
       </label>}
       {error && <p role="alert">{error}</p>}
+      <div className="model-editor">
+        <label className="model-picker">
+          {model ? <span className="model-thumb" data-position={model instanceof File ? "center" : model.position}>
+            <Preview photo={model} />
+          </span> : <UserRound aria-hidden="true" />}
+          <span>Foto de modelo<small>{model ? "Todas las tallas" : "Opcional"}</small></span>
+          <span className="model-action">{model ? "Cambiar" : "Añadir"}</span>
+          <input type="file" accept={imageTypes.join(",")} aria-label={"Foto de modelo de " + label}
+            onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              if (file) setModel(file);
+              event.currentTarget.value = "";
+            }} />
+        </label>
+        {model && <button type="button" className="icon" aria-label={"Quitar foto de modelo de " + label}
+          onClick={() => setModel()}><X /></button>}
+      </div>
+      {modelError && <p role="alert">{modelError}</p>}
     </div>
   );
 }
@@ -94,6 +122,24 @@ function Editor({ item, verify, published, deleted, back }: Omit<Props, "product
   item: Product | null; back: () => void;
 }) {
   const [selected, setSelected] = useState<DraftVariant[]>(() => item?.variants.map(draftVariant) ?? []);
+  const [sizes, setSizes] = useState<Size[]>(item?.sizes ?? []);
+  const [inventory, setInventory] = useState<"loading" | "ready" | "error">(item?.rowId ? "loading" : "ready");
+  const [tracking, setTracking] = useState(false);
+  const [units, setUnits] = useState<Record<string, string>>({});
+  const [hadStock, setHadStock] = useState(false);
+  const columns = sizes.length ? sizes : [undefined];
+  useEffect(() => {
+    if (!item?.rowId) return;
+    let active = true;
+    loadStock(item.rowId).then(stock => {
+      if (!active) return;
+      setTracking(!!stock);
+      setHadStock(!!stock);
+      setUnits(Object.fromEntries(Object.entries(stock ?? {}).map(([key, qty]) => [key, String(qty)])));
+      setInventory("ready");
+    }).catch(() => { if (active) setInventory("error"); });
+    return () => { active = false; };
+  }, [item]);
   const [operation, setOperation] = useState<"save" | "delete" | null>(null);
   const busy = operation !== null;
   const confirmation = useRef<HTMLDialogElement>(null);
@@ -110,32 +156,41 @@ function Editor({ item, verify, published, deleted, back }: Omit<Props, "product
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || confirmation.current?.open) return;
+    if (busy || inventory !== "ready" || confirmation.current?.open) return;
     const form = new FormData(event.currentTarget);
     const nombre = String(form.get("nombre")).trim();
     const descripcion = String(form.get("descripcion")).trim();
     const raw = String(form.get("precio")).trim().replace(",", ".");
     const precio = raw ? Number(raw) : null;
-    const tallas = form.getAll("talla") as Size[];
     if (!nombre || !descripcion) return setError("Completa el nombre y la descripción.");
     if ((!raw && !item) || (raw && (!/^\d{1,7}(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0)))
       return setError("Escribe un precio positivo con hasta dos decimales.");
-    if (!tallas.length && (!item || item.sizes)) return setError("Selecciona al menos una talla.");
+    if (!sizes.length && (!item || item.sizes)) return setError("Selecciona al menos una talla.");
     if (!selected.length) return setError("Selecciona al menos un color y añade su foto.");
     const variants = selected.map(v => ({ ...v, color: v.color.trim() }));
     if (variants.some(v => !v.color) || new Set(variants.map(v => normalize(v.color))).size !== variants.length)
       return setError("Cada color debe tener un nombre distinto.");
     const missing = variants.find(v => !v.photos.length);
     if (missing) return setError("Añade al menos una foto para el color " + missing.color + ".");
+    const stock: Stock | null = tracking ? {} : null;
+    if (stock) {
+      for (const variant of variants) for (const size of columns) {
+        const key = lineId(variant.id, size);
+        const rawUnits = units[key] ?? "";
+        if (!/^\d+$/.test(rawUnits) || Number(rawUnits) > 2147483647)
+          return setError("Revisa las unidades de " + variant.color + (size ? ", talla " + size : "") + ".");
+        stock[key] = Number(rawUnits);
+      }
+    }
     setError("");
     setOperation("save");
     try {
       if (!await verify()) return setError("No se pudo verificar el permiso para publicar.");
       const saved = await saveGarment(item, {
-        nombre, descripcion, tallas, precio, variants,
+        nombre, descripcion, tallas: sizes, precio, variants,
         categoria: form.get("categoria") as Product["category"],
-      });
-      published(saved);
+      }, stock);
+      published(saved, stock ? Object.keys(stock).filter(key => stock[key] === 0) : []);
     } catch (err) {
       setError(isConflict(err) ? "La prenda ya cambió. Recarga el catálogo antes de volver a editar."
         : "No se pudo confirmar el guardado. Revisa las fotos y la conexión antes de reintentar.");
@@ -183,8 +238,10 @@ function Editor({ item, verify, published, deleted, back }: Omit<Props, "product
         <fieldset className="options">
           <legend>Tallas</legend>
           <div className="sizes">
-            {(["S", "M", "L"] as const).map(size => (
-              <label key={size}><input type="checkbox" name="talla" value={size} defaultChecked={item?.sizes?.includes(size)} /><span>{size}</span></label>
+            {sizeOptions.map(size => (
+              <label key={size}><input type="checkbox" name="talla" value={size} checked={sizes.includes(size)}
+                onChange={e => setSizes(sizeOptions.filter(s => s === size ? e.target.checked : sizes.includes(s)))} />
+                <span>{size}</span></label>
             ))}
           </div>
         </fieldset>
@@ -207,12 +264,46 @@ function Editor({ item, verify, published, deleted, back }: Omit<Props, "product
           </button>
           <p>Elige hasta {maxColors} colores y añade de 1 a {maxPhotos} fotos por color. JPG, PNG o WebP de hasta 10 MB cada una.</p>
         </fieldset>
+        <section className="stock-editor" aria-label="Inventario">
+          {inventory === "loading" ? <div className="skeleton stock-placeholder" role="status" aria-label="Consultando existencias" />
+            : inventory === "error" ? <p role="alert">No se pudo cargar el stock. Vuelve a abrir la prenda antes de guardar.</p>
+            : <>
+              <label className="stock-toggle">Controlar stock
+                <input type="checkbox" role="switch" checked={tracking} onChange={e => setTracking(e.target.checked)} />
+              </label>
+              {tracking ? <>
+                <p>Solo tú y los demás administradores ven las unidades. Escribe 0 para marcar una opción como agotada.</p>
+                {!selected.length ? <p>Elige los colores para registrar sus unidades.</p> :
+                  !sizes.length && (!item || item.sizes) ? <p>Selecciona las tallas de la prenda.</p> :
+                  <table aria-label="Unidades por color y talla">
+                    <thead><tr><th scope="col">Color</th>{columns.map(size =>
+                      <th scope="col" key={size ?? "U"}>{size ?? "Única"}</th>)}</tr></thead>
+                    <tbody>{selected.map((v, i) => {
+                      const label = v.color.trim() || "Color " + (i + 1);
+                      return <tr key={v.id}>
+                        <th scope="row"><span><i style={{ backgroundColor: tone(v) }} />{label}</span></th>
+                        {columns.map(size => {
+                          const key = lineId(v.id, size);
+                          return <td key={key}>
+                            <input type="number" inputMode="numeric" min="0" step="1" max="2147483647" required
+                              aria-label={"Stock " + label + ", talla " + (size ?? "única")}
+                              placeholder="—" value={units[key] ?? ""} data-empty={units[key] === "0"}
+                              onChange={e => setUnits({ ...units, [key]: e.target.value })} />
+                          </td>;
+                        })}
+                      </tr>;
+                    })}</tbody>
+                  </table>}
+              </> : <p>{hadStock ? "Al guardar se borrarán las cantidades y todas las opciones quedarán disponibles."
+                : "Actívalo para registrar unidades por color y talla."}</p>}
+            </>}
+        </section>
         {selected.map(v => <ColorPhotos key={v.id} variant={v}
           change={updated => setSelected(selected.map(s => s.id === v.id ? updated : s))}
           remove={() => setSelected(selected.filter(s => s.id !== v.id))} />)}
       </fieldset>
       {error && <p ref={errorRef} tabIndex={-1} role="alert">{error}</p>}
-      <button className="btn" disabled={busy}>{operation === "save" ? "Guardando…" : item ? "Guardar cambios" : "Publicar prenda"}</button>
+      <button className="btn" disabled={busy || inventory !== "ready"}>{operation === "save" ? "Guardando…" : item ? "Guardar cambios" : "Publicar prenda"}</button>
       {item && <>
         <button type="button" className="delete-garment" disabled={busy}
           onClick={() => confirmation.current?.showModal()}><Trash2 /> Eliminar prenda</button>
@@ -254,8 +345,8 @@ export default function Admin({ products, verify, published, deleted }: Props) {
           setNotice("Prenda eliminada");
           setQuery("");
           setEditing(undefined);
-        }} published={product => {
-          published(product);
+        }} published={(product, sold) => {
+          published(product, sold);
           setNotice(editing ? "Cambios guardados" : "Prenda publicada");
           setQuery("");
           setEditing(undefined);
@@ -271,18 +362,21 @@ export default function Admin({ products, verify, published, deleted }: Props) {
           <h3>Mis prendas <span>({visible.length})</span></h3>
           {visible.length === 0 && <p>No hay prendas que coincidan con tu búsqueda.</p>}
           <ul>
-            {visible.map(p => (
-              <li key={p.id}>
-                <button className="inventory-row" onClick={() => open(p)} aria-label={"Editar " + p.name + ", " + p.variants[0].color.toLowerCase()}>
+            {visible.map(p => {
+              const detail = descriptionForDuplicate(products, p, p.variants[0]);
+              return <li key={p.id}>
+                <button className="inventory-row" onClick={() => open(p)}
+                  aria-label={"Editar " + p.name + ", " + p.variants[0].color.toLowerCase() + (detail ? ", " + detail : "")}>
                   <Image src={thumbnail(p.variants[0])} width={60} height={71} alt="" />
                   <span><strong>{p.name}</strong>
+                    {detail && <small>{detail}</small>}
                     <small>{p.variants.length === 1 ? p.variants[0].color : p.variants.length + " colores"}{p.sizes && " · " + p.sizes.join(", ")}</small>
                     <span className="inventory-price">{p.cents == null ? "Sin precio" : price(p.cents)}</span>
                   </span>
                   <Pencil />
                 </button>
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
         </div>
       )}

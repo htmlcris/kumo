@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { products, tone, type Photo, type Product, type Size, type Variant } from "./products";
+import { lineId, products, tone, type ModelPhoto, type Photo, type Product, type Size, type Variant } from "./products";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -19,7 +19,10 @@ type Garment = {
   revision?: number;
   original?: string | null;
   eliminada?: boolean;
-  variantes?: { id: string; hex: string; foto: string | null; extras?: (string | null)[] }[] | null;
+  variantes?: {
+    id: string; hex: string; foto: string | null; extras?: (string | null)[];
+    modelo?: ModelPhoto["stored"] | "original" | null;
+  }[] | null;
 };
 
 const photoPath = (id: string, index: number) => id + "/" + index + ".webp";
@@ -38,9 +41,14 @@ function toProduct(row: Garment): Product {
       const id = saved?.id ?? row.id + "-" + index;
       const local = base?.variants.find(variant => variant.id === id);
       const path = saved?.foto ?? (local ? undefined : photoPath(row.id, index));
+      // Las filas antiguas heredan el modelo si coincide el color. Al editar,
+      // "original" sigue al id aunque se renombre el tono y null retira la foto.
+      const stored = saved?.modelo;
+      const model: ModelPhoto | undefined = stored && stored !== "original"
+        ? { stored, src: bucket!.getPublicUrl(stored.ruta).data.publicUrl, position: "center" }
+        : stored === "original" || (stored === undefined && local?.color === color) ? local?.model : undefined;
       return {
-        id, color, hex: saved?.hex,
-        model: local?.color === color ? local.model : undefined,
+        id, color, hex: saved?.hex, model,
         gallery: [path ?? null, ...saved?.extras ?? []].map(key => ({
           path: key,
           src: key ? bucket!.getPublicUrl(key).data.publicUrl : "/prendas/" + id + ".webp",
@@ -66,25 +74,54 @@ export async function loadProducts(local: Product[]) {
   return [...added, ...originals.values()];
 }
 
-async function productImage(file: File) {
+export type Stock = Record<string, number>;
+type StockRow = { variante: string; talla: Size | "U"; cantidad: number };
+
+// Solo se llama desde el editor de administración. La tabla tiene RLS.
+export async function loadStock(rowId: string): Promise<Stock | null> {
+  if (!supabase) throw new Error("Sin conexión");
+  const { data, error } = await supabase.from("kumo_stock")
+    .select("variante,talla,cantidad").eq("prenda_id", rowId).returns<StockRow[]>();
+  if (error) throw error;
+  return data.length ? Object.fromEntries(data.map(({ variante, talla, cantidad }) =>
+    [lineId(variante, talla === "U" ? undefined : talla), cantidad])) : null;
+}
+
+export async function availability(order: Record<string, number> = {}):
+  Promise<{ agotados: string[]; insuficientes: string[] }> {
+  if (!supabase) return { agotados: [], insuficientes: [] };
+  const { data, error } = await supabase.rpc("kumo_disponibilidad", { p_pedido: order });
+  if (error) throw error;
+  if (!Array.isArray(data?.agotados) || !Array.isArray(data.insuficientes))
+    throw new Error("No se pudo verificar la disponibilidad");
+  return data;
+}
+
+async function productImage(file: File, model: boolean) {
   const source = await createImageBitmap(file);
   const canvas = document.createElement("canvas");
-  canvas.width = 757;
-  canvas.height = 897;
+  const ratio = Math.min(1, 1536 / Math.max(source.width, source.height));
+  canvas.width = model ? Math.max(1, Math.round(source.width * ratio)) : 757;
+  canvas.height = model ? Math.max(1, Math.round(source.height * ratio)) : 897;
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#e8e8e8";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const scale = Math.min(canvas.width / source.width, canvas.height / source.height);
-  const width = source.width * scale, height = source.height * scale;
+  const width = model ? canvas.width : source.width * scale;
+  const height = model ? canvas.height : source.height * scale;
   ctx.drawImage(source, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
   source.close();
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
     if (blob?.type === "image/webp") resolve(blob);
     else reject(new Error("Formato no compatible"));
   }, "image/webp", 0.9));
+  return { blob, ancho: canvas.width, alto: canvas.height };
 }
 
-export type DraftVariant = Pick<Variant, "id" | "color" | "hex"> & { photos: (Photo | File)[] };
+export type DraftVariant = Pick<Variant, "id" | "color" | "hex"> & {
+  photos: (Photo | File)[];
+  model?: ModelPhoto | File;
+};
 export type Draft = {
   nombre: string; categoria: Product["category"]; descripcion: string;
   tallas: Size[]; precio: number | null; variants: DraftVariant[];
@@ -101,39 +138,42 @@ async function cleanPhotos(paths: string[]) {
   }
 }
 
-const pathsOf = (p: Product) => p.variants.flatMap(v =>
-  v.gallery?.flatMap(photo => photo.path ? [photo.path] : []) ?? []);
+const pathsOf = (p: Product) => p.variants.flatMap(v => [
+  ...(v.gallery ?? []).flatMap(photo => photo.path ? [photo.path] : []),
+  ...(v.model?.stored ? [v.model.stored.ruta] : []),
+]);
 
-export async function saveGarment(previous: Product | null, draft: Draft) {
+export async function saveGarment(previous: Product | null, draft: Draft, stock: Stock | null) {
   if (!supabase || !bucket) throw new Error("Sin conexión");
   const id = previous?.rowId ?? crypto.randomUUID();
   const folder = previous?.rowId ? crypto.randomUUID() : id;
   const { variants, ...fields } = draft;
   const uploaded: string[] = [];
+  const upload = async (file: File, model: boolean) => {
+    const ruta = photoPath(folder, uploaded.length);
+    const { blob, ancho, alto } = await productImage(file, model);
+    const { error } = await bucket.upload(ruta, blob, { contentType: "image/webp" });
+    if (error) throw error;
+    uploaded.push(ruta);
+    return { ruta, ancho, alto };
+  };
   try {
     const variantes = [];
     for (const variant of variants) {
       const paths = [];
       for (const photo of variant.photos) {
-        if (!(photo instanceof File)) {
-          paths.push(photo.path);
-          continue;
-        }
-        const path = photoPath(folder, uploaded.length);
-        const { error } = await bucket.upload(path, await productImage(photo), { contentType: "image/webp" });
-        if (error) throw error;
-        uploaded.push(path);
-        paths.push(path);
+        paths.push(photo instanceof File ? (await upload(photo, false)).ruta : photo.path);
       }
-      variantes.push({ id: variant.id, hex: tone(variant), foto: paths[0], extras: paths.slice(1) });
+      const modelo = variant.model instanceof File ? await upload(variant.model, true)
+        : variant.model ? variant.model.stored ?? "original" : null;
+      variantes.push({ id: variant.id, hex: tone(variant), foto: paths[0], extras: paths.slice(1), modelo });
     }
     const changes = { ...fields, colores: variants.map(v => v.color), variantes };
-    const table = supabase.from("kumo_prendas");
-    const revision = previous?.revision ?? 1;
-    const write = previous?.rowId
-      ? table.update({ ...changes, revision: revision + 1 }).eq("id", id).eq("revision", revision)
-      : table.insert({ ...changes, id, original: previous?.id ?? null });
-    const { data, error } = await write.select().maybeSingle<Garment>();
+    const { data, error } = await supabase.rpc("kumo_guardar_prenda", {
+      p_id: id, p_original: previous?.rowId ? null : previous?.id ?? null,
+      p_revision: previous?.rowId ? previous.revision ?? 1 : null,
+      p_datos: changes, p_stock: stock,
+    }).maybeSingle<Garment>();
     if (error) throw error;
     if (!data) throw new Error("conflict");
     const saved = toProduct(data);
