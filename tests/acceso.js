@@ -16,6 +16,7 @@ async page => {
   let admin = false;
   let revoked = false;
   let requests = 0;
+  let rejectIncrease = false;
   const check = (ok, name) => {
     if (!ok) throw Error(name + " tras " + checks.length + " comprobaciones");
     checks.push(name);
@@ -50,6 +51,7 @@ async page => {
     if (url.pathname==="/rest/v1/rpc/kumo_disponibilidad") {
       const qty = Object.assign({}, ...inventory.values());
       const order = req.postDataJSON().p_pedido;
+      if (rejectIncrease && order["calentador-crema:M"]===2) return reply({},503);
       return reply({
         agotados:Object.keys(qty).filter(id=>qty[id]===0),
         insuficientes:Object.keys(qty).filter(id=>qty[id]>0 && order[id]>qty[id])
@@ -166,7 +168,7 @@ async page => {
   await page.getByLabel("Foto Blanco").setInputFiles("public/prendas/spider-white-360.webp");
   const modelFile="public/prendas/calentador-modelo-1.webp";
   const setModel=(color,file)=>dialog.getByLabel("Foto de modelo de "+color,{exact:true}).setInputFiles(file);
-  await setModel("Negro","README.md");
+  await setModel("Negro","package.json");
   check(await dialog.getByText(/Elige una foto de modelo/).isVisible(),"Validación del archivo de modelo");
   await setModel("Negro",modelFile);
   await dialog.locator(".variant-editor").first().evaluate(el=>el.scrollIntoView({block:"center"}));
@@ -239,19 +241,34 @@ async page => {
   check((await modelImg.getAttribute("src")).endsWith(white),"Cambiar color muestra su modelo");
   await dialog.getByRole("radio",{name:"L",exact:true}).check();
   await press("Añadir al carrito");
+  await dialog.getByText("Blanco · Talla L").waitFor();
   check(await dialog.getByText("Blanco · Talla L").isVisible(),"Prenda persistente en catálogo y carrito");
   await press("Sumar una unidad de Camiseta de prueba, blanco, talla L");
+  await dialog.getByText("$42.70",{exact:true}).first().waitFor();
   check(await dialog.locator(".cart-amount strong").innerText()==="$42.70","Importe exacto por cantidad");
   await capture("importe");
   await page.evaluate(()=>{ window.open=url=>{ window.testLink=url; return null; }; });
   await press("Comprar");
   await page.waitForFunction(()=>window.testLink,null,{timeout:3500});
   const message=await page.evaluate(()=>new URL(window.testLink).searchParams.get("text"));
-  check(message.includes("Importe: $42.70 USD") && message.includes("2 × Camiseta de prueba"), "WhatsApp con total y cantidad");
+  check(message==="¡Hola! Me gustaría comprar 2 × Camiseta de prueba (Blanco, talla L). ¿Tienes disponibilidad?",
+    "Consulta de WhatsApp con una sola combinación");
   await press("Cerrar");
-  await press("Añadir al carrito Camiseta Spider, negro");
+  const quickAdd="Añadir al carrito Camiseta Spider, negro";
+  inventory.set("spider",{spider:1});
+  await press(quickAdd);
+  await dialog.locator(".pending-price").waitFor();
   check(await dialog.locator(".pending-price").isVisible() && !await dialog.locator(".cart-amount").count(),"Evitar total parcial con precios pendientes");
+  await dialog.getByText("Máximo disponible",{exact:true}).waitFor({timeout:3500});
+  check(await button("Sumar una unidad de Camiseta Spider, negro").isDisabled() &&
+    await button("Sumar una unidad de Camiseta de prueba, blanco, talla L").isEnabled(),
+    "El límite de una prenda sin talla no bloquea otras prendas");
   await press("Cerrar");
+  check(await button(quickAdd).isDisabled(),"Respetar el límite desde el acceso rápido");
+  inventory.delete("spider");
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await page.waitForFunction(()=>!document.querySelector('[aria-label="Añadir al carrito Camiseta Spider, negro"]').disabled,null,{timeout:3500});
+  check(await button(quickAdd).isEnabled(),"Reactivar el acceso rápido al retirar el límite");
   const panel = async () => {
     await press("Mi cuenta");
     await press("Panel de control");
@@ -376,7 +393,7 @@ async page => {
   await dialog.getByRole("switch").check();
   const fields = dialog.getByRole("spinbutton");
   check(await fields.count()===15,"Stock por color y talla");
-  for(let i=0;i<15;i++) await fields.nth(i).fill(i===4?"1":"0");
+  for(let i=0;i<15;i++) await fields.nth(i).fill(i===4?"2":"0");
   await dialog.locator(".stock-editor").evaluate(el=>el.scrollIntoView({block:"center"}));
   await capture("stock");
   check(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),"Inventario adaptable");
@@ -384,12 +401,12 @@ async page => {
   await shown("Nueva prenda");
   const garment=data.find(r=>r.original==="calentador");
   const qty=inventory.get(garment.id);
-  check(qty["calentador-crema:M"]===1 && !JSON.stringify(garment).includes("cantidad"),"Stock separado del catálogo");
+  check(qty["calentador-crema:M"]===2 && !JSON.stringify(garment).includes("cantidad"),"Stock separado del catálogo");
   await press("Editar Calentador, negro");
   await fields.nth(4).waitFor({timeout:3500});
   check(await dialog.locator(".variant-editor").last().locator(".model-thumb").count()===1,
     "Conservar el modelo original al renombrar el color");
-  check(await fields.nth(4).inputValue()==="1","Recuperar cantidades al editar");
+  check(await fields.nth(4).inputValue()==="2","Recuperar cantidades al editar");
   await press("Cerrar");
   await press("Filtros");
   await press("Negro");
@@ -405,12 +422,43 @@ async page => {
   check(await radio("Negro, agotado").isDisabled() && await radio("S").isDisabled() && await radio("M").isEnabled(),"Bloquear solo combinaciones agotadas");
   await radio("M").check();
   await press("Añadir al carrito");
+  const plus=button("Sumar una unidad de Calentador, crema, talla M");
+  const minus="Restar una unidad de Calentador, crema, talla M";
+  const storedQty=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("kumo:carrito"))["calentador-crema:M"]);
+  const limit=dialog.getByText("Máximo disponible",{exact:true});
+  await plus.waitFor();
+  rejectIncrease=true;
   await press("Sumar una unidad de Calentador, crema, talla M");
-  await page.evaluate(()=>{window.open=url=>{window.testLink=url;return null;};});
+  await dialog.getByText(/No pudimos comprobar/).waitFor({timeout:3500});
+  check(await storedQty()===1,"Un fallo de red nunca autoriza el aumento");
+  rejectIncrease=false;
+  await plus.evaluate(el=>{for(let i=0;i<10;i++) el.click();});
+  await limit.waitFor({timeout:3500});
+  check(await plus.isDisabled() && await storedQty()===2 && await button("Comprar").isEnabled(),
+    "Diez clics rápidos respetan el máximo de dos y permiten comprar");
+  await capture("limite");
+  await press("Cerrar");
+  await press("Ver Calentador, crema");
+  await radio("M").check();
+  check(await button("Máximo en el carrito").isDisabled(),"La ficha tampoco permite superar el límite");
+  await press("Cerrar");
+  await page.evaluate(()=>{
+    const cart=JSON.parse(localStorage.getItem("kumo:carrito"));
+    localStorage.setItem("kumo:carrito",JSON.stringify({...cart, "calentador-crema:M":7}));
+  });
+  await page.reload();
+  await shown("Carrito, 3 prendas");
+  check(await storedQty()===2,"Ajustar un carrito guardado con siete unidades si quedan dos");
+  await press("Carrito, 3 prendas");
+  await press(minus);
+  await press("Sumar una unidad de Calentador, crema, talla M");
+  await limit.waitFor();
+  check(await storedQty()===2,"Restar permite volver a añadir");
+  await page.evaluate(()=>{window.testLink=null;window.open=url=>{window.testLink=url;return null;};});
+  qty["calentador-crema:M"]=1;
   await press("Comprar");
-  await dialog.getByText("Reduce la cantidad de esta prenda.").waitFor({timeout:3500});
-  check(!await page.evaluate(()=>window.testLink),"Bloquear cantidades insuficientes antes de WhatsApp");
-  await press("Restar una unidad de Calentador, crema, talla M");
+  await dialog.getByText(/Revisa las cantidades ajustadas/).waitFor({timeout:3500});
+  check(await storedQty()===1 && !await page.evaluate(()=>window.testLink),"Corregir el pedido si baja el stock antes de WhatsApp");
   qty["calentador-crema:M"]=0;
   await press("Comprar");
   await dialog.getByText("Agotado",{exact:true}).waitFor({timeout:3500});

@@ -96,8 +96,9 @@ function Gallery({ variant, name, multiple }: { variant: Variant; name: string; 
   );
 }
 
-function ProductDetails({ selection, add, soldOut }: {
+function ProductDetails({ selection, add, soldOut, limited }: {
   selection: Selection; add: (id: string, size?: Size) => void; soldOut: ReadonlySet<string>;
+  limited: ReadonlySet<string>;
 }) {
   const { product } = selection;
   const [variant, setVariant] = useState(selection.variant);
@@ -106,6 +107,7 @@ function ProductDetails({ selection, add, soldOut }: {
   const multiple = product.variants.length > 1;
   const sold = unavailable(product, variant, soldOut);
   const needsSize = !!product.sizes && (!size || soldOut.has(lineId(id, size)));
+  const atLimit = limited.has(lineId(id, size));
   return (
     <>
       <div className={sold ? "gallery-unavailable" : undefined}>
@@ -146,8 +148,8 @@ function ProductDetails({ selection, add, soldOut }: {
         </fieldset>
       )}
       {!multiple && <p>{product.detail}</p>}
-      <button className="btn" aria-live="polite" disabled={sold || needsSize} onClick={() => add(id, size)}>
-        {sold ? "Agotado" : needsSize ? "Elige una talla" : <><ShoppingBag /> Añadir al carrito</>}
+      <button className="btn" aria-live="polite" disabled={sold || needsSize || atLimit} onClick={() => add(id, size)}>
+        {sold ? "Agotado" : needsSize ? "Elige una talla" : atLimit ? "Máximo en el carrito" : <><ShoppingBag /> Añadir al carrito</>}
       </button>
       {multiple && <p className="variant-description">{product.detail}</p>}
       {model && (
@@ -221,16 +223,17 @@ export default function Catalog({ products: local }: { products: Product[] }) {
   const [filters, setFilters] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const cart = useCart(products, soldOut);
+  const cart = useCart(products, soldOut, refresh);
+  const { sync: syncCart, total, adding } = cart;
   const searchButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!configured || !items || screen === "panel") return;
+    if (!configured || !items || screen === "panel" || adding) return;
     const sync = () => {
       // Ante una interrupción conservamos los bloqueos. Comprar vuelve a consultar.
-      if (!document.hidden) void refresh().catch(() => {});
+      if (!document.hidden) void syncCart().catch(() => {});
     };
-    if (cartOpen || selection) sync();
+    if (cartOpen || selection || total) sync();
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     const timer = window.setInterval(sync, 30000);
@@ -240,11 +243,12 @@ export default function Catalog({ products: local }: { products: Product[] }) {
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [items, cartOpen, selection, screen, refresh]);
+  }, [items, cartOpen, selection, screen, syncCart, total, adding]);
 
   function addToCart(id: string, size?: Size) {
-    if (soldOut.has(lineId(id, size))) return;
-    cart.add(id, size);
+    const key = lineId(id, size);
+    if (soldOut.has(key) || cart.limited.has(key) || cart.adding) return;
+    void cart.add(key);
     setSelection(null);
     setCartOpen(true);
   }
@@ -316,7 +320,6 @@ export default function Catalog({ products: local }: { products: Product[] }) {
           <div className="wrap">
             <div className="toolbar">
               <h1 id="catalog-title">Catálogo
-                <sup aria-live="polite">{items ? `(${visible.length})` : !failed && <span className="count-placeholder" aria-hidden="true" />}</sup>
               </h1>
               <div className="tools">
                 <button disabled={!items} onClick={() => setFilters(true)} aria-haspopup="dialog" className="filter-trigger">
@@ -376,6 +379,7 @@ export default function Catalog({ products: local }: { products: Product[] }) {
                         </span>
                       </button>
                       {!sold && <button className="icon quick-add" aria-label={quickLabel}
+                        disabled={!choose && cart.limited.has(variant.id)}
                         aria-haspopup="dialog" onClick={choose ? open : () => addToCart(variant.id)}>
                         <Plus />
                       </button>}
@@ -439,7 +443,7 @@ export default function Catalog({ products: local }: { products: Product[] }) {
       )}
       {selection && (
         <Panel title={selection.product.name} close={() => setSelection(null)}>
-          <ProductDetails selection={selection} add={addToCart} soldOut={soldOut} />
+          <ProductDetails selection={selection} add={addToCart} soldOut={soldOut} limited={cart.limited} />
         </Panel>
       )}
       {cartOpen && (

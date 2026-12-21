@@ -180,7 +180,8 @@ async page => {
     const message = decodeURIComponent(link.split("?text=")[1]);
     check(/^https:\/\/wa\.me\/\d+\?text=/.test(link), "WhatsApp con destinatario");
     check(message.includes("2 × Camiseta Spider (Negro)") && message.includes("1 × Sudadera Core (Blanco)") &&
-      message.includes("Total: 3 prendas"), "Pedido con colores y cantidades");
+      message.startsWith("¡Hola! Me gustaría comprar estas prendas:") && message.endsWith("¿Tienes disponibilidad para todo el pedido?"),
+      "Pedido con colores y cantidades");
     check(await total.innerText() === "3 prendas", "Conservar carrito al abrir WhatsApp");
     await press("Quitar Sudadera Core, blanco");
     check(await total.innerText() === "2 prendas", "Eliminar una línea");
@@ -238,7 +239,7 @@ async page => {
     await screenshot("carrito-calentador");
     const order = new URL(await externalTab(button("Comprar"), /^https:\/\/wa\.me\//));
     const text = order.searchParams.get("text");
-    check(["1 × Calentador (Crema, talla M)", "1 × Calentador (Café, talla M)", "2 × Calentador (Café, talla L)", "Total: 4 prendas"].every(s=>text.includes(s)),
+    check(["1 × Calentador (Crema, talla M)", "1 × Calentador (Café, talla M)", "2 × Calentador (Café, talla L)", "¿Tienes disponibilidad para todo el pedido?"].every(s=>text.includes(s)),
       "WhatsApp distingue colores, tallas y cantidades");
     for (const variant of ["crema, talla M","café, talla M","café, talla L"]) await press("Quitar Calentador, " + variant);
     check(await cart.getByText("Tu carrito está vacío.").isVisible(), "Eliminar variantes");

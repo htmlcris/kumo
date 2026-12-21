@@ -389,6 +389,8 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
 .quantity { display: inline-flex; align-items: center; margin-top: 10px; box-shadow: inset 0 0 0 1px var(--line) }
 .quantity span { min-width: 24px; font-size: 14px; text-align: center; font-variant-numeric: tabular-nums }
 .quantity svg { width: 16px }
+.quantity button:disabled, .quick-add:disabled { color: #aaa; cursor: not-allowed }
+.cart-line .cart-limit { font-size: 13px; font-weight: 520; margin-top: 6px }
 .remove { align-self: start; margin-top: -10px; border-radius: 50% }
 .remove svg { width: 18px }
 .checkout { position: sticky; bottom: 0; background: white; padding: 20px 0 max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line) }
@@ -450,9 +452,9 @@ legend, .detail-color { font-weight: 650; margin: 0 0 12px }
 
 @media (hover: hover) and (pointer: fine) {
   nav button:hover::after { transform: scaleX(1) }
-  .icon:hover svg, .icon:hover img { transform: scale(1.1) }
-  .quick-add:hover::before { background: black }
-  .quick-add:hover { color: white }
+  .icon:not(:disabled):hover svg, .icon:not(:disabled):hover img { transform: scale(1.1) }
+  .quick-add:enabled:hover::before { background: black }
+  .quick-add:enabled:hover { color: white }
   .remove:hover { background: #eee }
   .product:enabled:hover :is(.product-image img, .cover-back) { transform: scale(1.03) }
   .cover-back { display: block }
